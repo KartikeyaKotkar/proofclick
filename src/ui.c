@@ -315,6 +315,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     GtkWidget *win = gtk_application_window_new(app);
     st->window = win;
     gtk_window_set_title(GTK_WINDOW(win), "ProofClick");
+    gtk_window_set_icon_name(GTK_WINDOW(win), "proofclick");
     gtk_window_set_default_size(GTK_WINDOW(win), 400, -1);
     gtk_window_set_resizable(GTK_WINDOW(win), FALSE);
 
@@ -330,14 +331,17 @@ static void on_activate(GtkApplication *app, gpointer user_data)
 
     GBytes *svg_bytes = g_bytes_new_static(logo_svg, sizeof(logo_svg));
     GInputStream *stream = g_memory_input_stream_new_from_bytes(svg_bytes);
-    GdkPixbuf *pix = gdk_pixbuf_new_from_stream_at_scale(stream, 72, 72, TRUE, NULL, NULL);
+    // Rasterize at 3x (288px) so the logo stays sharp on HiDPI/fractional-scaled displays.
+    GdkPixbuf *pix = gdk_pixbuf_new_from_stream_at_scale(stream, 288, 288, TRUE, NULL, NULL);
     g_object_unref(stream);
     g_bytes_unref(svg_bytes);
 
     if (pix) {
         GdkTexture *tex = gdk_texture_new_for_pixbuf(pix);
         GtkWidget *img = gtk_picture_new_for_paintable(GDK_PAINTABLE(tex));
-        gtk_widget_set_size_request(img, 72, 72);
+        gtk_picture_set_can_shrink(GTK_PICTURE(img), TRUE);
+        gtk_picture_set_content_fit(GTK_PICTURE(img), GTK_CONTENT_FIT_CONTAIN);
+        gtk_widget_set_size_request(img, 96, 96);
         gtk_widget_set_halign(img, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(header), img);
         g_object_unref(tex);
