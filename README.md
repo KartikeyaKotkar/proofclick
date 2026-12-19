@@ -38,6 +38,8 @@ make
 
 Keep the terminal open and copy two different words in another window. Repeat the second word to check that it stays quiet. Press Ctrl+C in the ProofClick terminal to stop. Run one instance at a time.
 
+If the [WAV preview](assets/snap.wav) sounds clear but copies are hard to hear, check the separate notification volume in Plasma's audio mixer. ProofClick respects the desktop's sound settings.
+
 ## Start at login
 
 Stop the foreground copy first. On KDE with a systemd user session, run these commands to install under `~/.local` and opt into autostart.

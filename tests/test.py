@@ -19,11 +19,11 @@ with wave.open("assets/snap.wav", "rb") as wav:
     assert wav.getnframes() == 2160
     SNAP = wav.readframes(2160)
     samples = struct.unpack("<2160h", SNAP)
-    # KDE Ocean's button press measures -19 dBFS RMS over its loudest 45 ms.
-    # Aim for -25 dBFS, with room for small changes to the waveform.
+    # Keep the body near KDE Ocean's button press (-19 dBFS over 45 ms)
+    # while leaving more peak headroom than its -2.9 dBTP transient.
     rms = (sum(x * x for x in samples) / len(samples)) ** 0.5 / 32768
-    assert 10 ** (-28 / 20) <= rms <= 10 ** (-22 / 20)
-    assert max(map(abs, samples)) <= 16384  # Keep 6 dB of peak headroom.
+    assert 10 ** (-19 / 20) <= rms <= 10 ** (-16 / 20)
+    assert max(map(abs, samples)) / 32768 <= 10 ** (-4 / 20)
 
 
 def uint(n):
