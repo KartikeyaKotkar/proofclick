@@ -26,3 +26,25 @@ jobs:
         run: |
           make install PREFIX="$RUNNER_TEMP/ProofClick"
           python3 tests/test.py "$RUNNER_TEMP/ProofClick/bin/proofclick"
+      - name: Verify the standalone Linux executable
+        run: |
+          make portable
+          binary=proofclick-linux-x86_64
+          mkdir "$RUNNER_TEMP/portable"
+          cp "build/$binary" "build/$binary.sha256" "$RUNNER_TEMP/portable/"
+          (
+            cd "$RUNNER_TEMP/portable"
+            sha256sum -c "$binary.sha256"
+            "./$binary" --license > notices.txt
+            grep -q 'Frank Denis' notices.txt
+            readelf -d "$binary" | grep NEEDED
+            if readelf -d "$binary" | grep -q 'libsodium.so'; then exit 1; fi
+          )
+          python3 tests/test.py "$RUNNER_TEMP/portable/$binary"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proofclick-linux-x86_64
+          path: |
+            build/proofclick-linux-x86_64
+            build/proofclick-linux-x86_64.sha256
+          if-no-files-found: error
