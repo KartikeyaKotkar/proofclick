@@ -1,0 +1,85 @@
+<p align="center"><img src="assets/proofclick.svg" width="72" height="72" alt=""></p>
+<h1 align="center">ProofClick</h1>
+<p align="center"><strong>Hear when your clipboard text changes.</strong></p>
+<p align="center">
+  <a href="assets/demo.mp4">Watch the 10-second demo</a> ·
+  <a href="assets/snap.wav">Hear the snap</a> ·
+  <a href="#try-it">Try it</a>
+</p>
+
+Copy `hello`. **Snap.** Copy `hello` again. Silence. Copy `world`. **Snap.**
+
+ProofClick is a tiny C utility for KDE Plasma on Wayland. It plays a 45 ms mechanical click when it reads changed text from the clipboard. It runs in the background with no window, clipboard history, or network client.
+
+The snap confirms that readable text changed. A menu action or another app can trigger it too. ProofClick never listens to your keyboard, so it can't tell a failed copy from a successful copy of identical text.
+
+> [!IMPORTANT]
+> ProofClick reads clipboard text into memory, including the current text at startup. **Reading can consume an unmarked single-use paste.** Leave ProofClick off if you rely on those. It skips entries carrying KDE's password marker before requesting any content.
+
+## Try it
+
+You need Linux and a Wayland compositor that exposes [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1). Tested with KWin 6.8.4 in a virtual session. ProofClick checks for the protocol at startup and uses the first seat. X11 and compositors offering only the older wlroots protocol are unsupported.
+
+Install the build dependencies for your distribution. You'll also need Git to clone the repository.
+
+| Distribution | Packages |
+| --- | --- |
+| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra` |
+| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev` |
+
+Choose a libcanberra backend compatible with your audio setup. For PipeWire's PulseAudio compatibility service on Debian or Ubuntu, install `libcanberra-pulse`.
+
+```sh
+git clone https://github.com/KartikeyaKotkar/proofclick.git
+cd proofclick
+make
+./build/bin/proofclick
+```
+
+Keep the terminal open and copy two different words in another window. Repeat the second word to check that it stays quiet. Press Ctrl+C in the ProofClick terminal to stop. Run one instance at a time.
+
+## Start at login
+
+Stop the foreground copy first. On KDE with a systemd user session, run these commands to install under `~/.local` and opt into autostart.
+
+```sh
+make install
+systemctl --user daemon-reload
+systemctl --user enable --now proofclick.service
+```
+
+Pause with `systemctl --user stop proofclick.service` and resume with `systemctl --user start proofclick.service`. Without systemd, run just `make install` and add `~/.local/bin/proofclick` to your desktop's startup settings.
+
+<details>
+<summary>Uninstall or package ProofClick</summary>
+
+Disable the service if enabled, then uninstall from the source directory.
+
+```sh
+systemctl --user disable --now proofclick.service
+make uninstall
+systemctl --user daemon-reload
+```
+
+Packaging supports `PREFIX` and `DESTDIR`. Keep the executable and sound under the same prefix, in `bin/` and `share/proofclick/` respectively.
+
+</details>
+
+## How it works
+
+ProofClick waits for regular clipboard events. It reads supported text in chunks, computes a keyed fingerprint with libsodium, wipes the temporary buffers and compares against the last confirmed value. Each run uses a fresh random key. ProofClick disables core dumps and never logs clipboard contents or stores them on disk. Your existing clipboard manager keeps its own history settings.
+
+- Startup establishes a silent baseline. Clearing the clipboard or offering only unsupported formats resets it to empty.
+- The preferred formats are UTF-8 plain text, `UTF8_STRING`, then `text/plain`. Whitespace counts. Formatting alone doesn't.
+- Primary selections and offers marked with `x-kde-passwordManagerHint`, `application/x-kde-syncselection` or `application/x-kde-onlyReplaceEmpty` are skipped.
+- New offers supersede unfinished reads. Empty transfers, embedded NUL bytes, reads over 1 MiB and reads taking 500 ms or longer are discarded. Skipped reads preserve the last confirmed value. If no baseline is known, the first readable text establishes it silently.
+
+## Test and give feedback
+
+Run `make test` with Python 3.9+ and libcanberra's ALSA backend with the ALSA file and null plugins. The test runs the executable against a private Wayland peer and compares captured audio with the bundled WAV. It never touches your clipboard or speakers. The [demo](assets/demo.mp4) illustrates three copies using audio captured this way.
+
+If a click is missing or plays twice, [open an issue](https://github.com/KartikeyaKotkar/proofclick/issues) with your compositor version, source app, clipboard manager and steps using dummy text. Please leave private clipboard data out of reports.
+
+## License
+
+[MIT](LICENSE) for ProofClick and its original assets. The [protocol XML](protocol/ext-data-control-v1.xml) comes from [wayland-protocols 1.43](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.43/staging/ext-data-control/ext-data-control-v1.xml) and retains its own license.
