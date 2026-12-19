@@ -2,6 +2,7 @@
 <h1 align="center">ProofClick</h1>
 <p align="center"><strong>Hear when your clipboard text changes.</strong></p>
 <p align="center">
+  <a href="https://github.com/KartikeyaKotkar/proofclick/releases/download/v0.1.0-beta.2/proofclick-linux-x86_64">Download for Linux x86-64</a> ·
   <a href="assets/demo.mp4">Watch the 10-second demo</a> ·
   <a href="assets/snap.wav">Hear the snap</a> ·
   <a href="#try-it">Try it</a>
@@ -19,6 +20,20 @@ The snap confirms that readable text changed. A menu action or another app can t
 ## Try it
 
 You need Linux and a Wayland compositor that exposes [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1). Tested with KWin 6.8.4 in a virtual session. ProofClick checks for the protocol at startup and uses the first seat. X11 and compositors offering only the older wlroots protocol are unsupported.
+
+### Portable executable
+
+Download [ProofClick for Linux x86-64](https://github.com/KartikeyaKotkar/proofclick/releases/download/v0.1.0-beta.2/proofclick-linux-x86_64) and its [SHA-256 checksum](https://github.com/KartikeyaKotkar/proofclick/releases/download/v0.1.0-beta.2/proofclick-linux-x86_64.sha256). Open a terminal in the download folder and run these commands. Stop if the checksum fails.
+
+```sh
+sha256sum -c proofclick-linux-x86_64.sha256 &&
+chmod +x proofclick-linux-x86_64 &&
+./proofclick-linux-x86_64
+```
+
+The single executable includes the sound and libsodium. It uses the system's glibc (2.34 or newer), Wayland client library and libcanberra audio backend. No root access, installation or autostart is required. Press Ctrl+C in the terminal to stop. Delete the download to remove it.
+
+### Build from source
 
 Install the build dependencies for your distribution. You'll also need Git to clone the repository.
 
@@ -42,7 +57,7 @@ If the [WAV preview](assets/snap.wav) sounds clear but copies are hard to hear, 
 
 ## Start at login
 
-Stop the foreground copy first. On KDE with a systemd user session, run these commands to install under `~/.local` and opt into autostart.
+These instructions use the source directory. Stop the foreground copy first. On KDE with a systemd user session, run these commands to install under `~/.local` and opt into autostart.
 
 ```sh
 make install
@@ -63,7 +78,7 @@ make uninstall
 systemctl --user daemon-reload
 ```
 
-Packaging supports `PREFIX` and `DESTDIR`. Keep the executable and sound under the same prefix, in `bin/` and `share/proofclick/` respectively.
+Packaging supports `PREFIX` and `DESTDIR`. To reproduce the portable build on Ubuntu 24.04 x86-64 with the development packages above, run `make portable`. The binary and checksum go in `build/`. Run the portable binary with `--license` to read the bundled notices.
 
 </details>
 
