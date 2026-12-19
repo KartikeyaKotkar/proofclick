@@ -149,7 +149,8 @@ static void stop_daemon(AppState *st)
 {
     if (st->daemon_pid > 0) {
         kill((pid_t)st->daemon_pid, SIGTERM);
-        waitpid((pid_t)st->daemon_pid, NULL, WNOHANG);
+        while (waitpid((pid_t)st->daemon_pid, NULL, 0) < 0 && errno == EINTR)
+            ;
         g_spawn_close_pid(st->daemon_pid);
         st->daemon_pid = 0;
     }
@@ -306,6 +307,10 @@ static GtkWidget *make_row(const char *title, const char *subtitle, GtkWidget *c
 static void on_activate(GtkApplication *app, gpointer user_data)
 {
     AppState *st = user_data;
+    if (st->window) {
+        gtk_window_present(GTK_WINDOW(st->window));
+        return;
+    }
 
     GtkWidget *win = gtk_application_window_new(app);
     st->window = win;
