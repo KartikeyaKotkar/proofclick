@@ -109,8 +109,81 @@ jobs:
             build/proofclick-linux-arm64
             build/proofclick-linux-arm64.sha256
 
+  build-windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install MinGW-w64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+
+      - name: Build Windows executable
+        run: |
+          make build/snap.inc
+          x86_64-w64-mingw32-gcc -std=c11 -O2 -s -Wall -Wextra -Wpedantic -mwindows -Ibuild \
+            src/windows.c -luser32 -lshell32 -lbcrypt -lwinmm -o build/proofclick-windows-x86_64.exe
+          (cd build && sha256sum proofclick-windows-x86_64.exe > proofclick-windows-x86_64.exe.sha256)
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f46cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: |
+            build/proofclick-windows-x86_64.exe
+            build/proofclick-windows-x86_64.exe.sha256
+
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build universal macOS app and DMG
+        run: |
+          mkdir -p build/ProofClick.app/Contents/MacOS build/ProofClick.app/Contents/Resources
+          od -An -v -tu1 assets/snap.wav | sed -E 's/([0-9]+)/\1,/g' > build/snap.inc
+          clang -ObjC -fobjc-arc -O2 -Wall -Wextra -arch x86_64 -arch arm64 -Ibuild \
+            src/macos.m -framework Cocoa -framework Security \
+            -o build/ProofClick.app/Contents/MacOS/ProofClick
+          strip build/ProofClick.app/Contents/MacOS/ProofClick
+          cat > build/ProofClick.app/Contents/Info.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key><string>ProofClick</string>
+            <key>CFBundleIdentifier</key><string>io.github.kartikeyakotkar.proofclick</string>
+            <key>CFBundleName</key><string>ProofClick</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>LSUIElement</key><true/>
+          </dict>
+          </plist>
+          EOF
+          mkdir -p build/dmg
+          cp -R build/ProofClick.app build/dmg/
+          ln -s /Applications build/dmg/Applications
+          hdiutil create -volname "ProofClick" -srcfolder build/dmg -ov -format UDZO build/proofclick-macos-universal.dmg
+          (cd build && shasum -a 256 proofclick-macos-universal.dmg > proofclick-macos-universal.dmg.sha256)
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f46cd9 # v7.0.2
+        with:
+          name: release-macos
+          path: |
+            build/proofclick-macos-universal.dmg
+            build/proofclick-macos-universal.dmg.sha256
+
   publish:
-    needs: [build-x86_64, build-arm64]
+    needs: [build-x86_64, build-arm64, build-windows, build-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 5

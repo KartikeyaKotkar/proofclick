@@ -25,13 +25,15 @@ You need Linux and a Wayland compositor that exposes [ext-data-control-v1](https
 
 Get the latest release for your distribution from the [Releases page](https://github.com/KartikeyaKotkar/proofclick/releases/latest):
 
-| Distribution / Format | Package | Install / Run |
+| System / Distribution | Package | Install / Run |
 | --- | --- | --- |
+| Windows 10/11 | `proofclick-windows-x86_64.exe` | Double-click (tray icon: Mute, Test Snap, Start with Windows, Quit) |
+| macOS 11+ (Intel & Apple Silicon) | `proofclick-macos-universal.dmg` | Drag `ProofClick` to `Applications` (menu-bar icon: Mute, Test Snap, Quit) |
 | Debian / Ubuntu / Mint | `proofclick_*_amd64.deb` | `sudo apt install ./proofclick_*_amd64.deb` |
 | Fedora / RHEL | `proofclick-*.x86_64.rpm` | `sudo dnf install ./proofclick-*.x86_64.rpm` |
 | Universal Linux (Arch, Zorin, etc.) | `proofclick-linux-x86_64.AppImage` | `chmod +x proofclick-linux-x86_64.AppImage && ./proofclick-linux-x86_64.AppImage` |
 | Arch / CachyOS | [packaging/PKGBUILD](packaging/PKGBUILD) | `cd packaging && makepkg -si` |
-| Portable CLI (x86-64 / ARM64) | `proofclick-linux-x86_64` / `arm64` | `chmod +x proofclick-linux-* && ./proofclick-linux-*` |
+| Portable Linux CLI (x86-64 / ARM64) | `proofclick-linux-x86_64` / `arm64` | `chmod +x proofclick-linux-* && ./proofclick-linux-*` |
 
 ### Portable executable
 
