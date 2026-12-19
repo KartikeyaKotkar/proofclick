@@ -11,7 +11,7 @@ UNIT = share/systemd/user/proofclick.service
 LICENSES = share/licenses/proofclick
 DEST = $(DESTDIR)$(PREFIX)
 
-.PHONY: all clean install uninstall
+.PHONY: all clean install uninstall test
 all: $(BIN) build/$(WAV)
 
 build/client.h build/protocol.c: $(XML)
@@ -24,6 +24,9 @@ $(BIN): $(SOURCES) src/text.h src/proofclick.h build/client.h
 
 build/$(WAV): assets/snap.wav
 	install -Dm644 $< "$@"
+
+test: all
+	python3 tests/test.py $(BIN)
 
 install: all
 	sed 's|@PREFIX@|$(PREFIX)|g' proofclick.service.in > build/proofclick.service
