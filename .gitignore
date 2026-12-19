@@ -1,2 +1,4 @@
 /build/
 /plan.md
+/rust/target/
+**/__pycache__/

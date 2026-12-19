@@ -65,6 +65,9 @@ static void mime_type(void *data, struct ext_data_control_offer_v1 *offer, const
 {
     (void)offer;
     struct watcher *w = data;
+    if (w->skip)
+        return;
+
     if (!strcasecmp(mime, "x-kde-passwordManagerHint") ||
         !strcasecmp(mime, "application/x-kde-syncselection") ||
         !strcasecmp(mime, "application/x-kde-onlyReplaceEmpty")) {
@@ -72,16 +75,19 @@ static void mime_type(void *data, struct ext_data_control_offer_v1 *offer, const
         return;
     }
 
+    if (w->priority == 3 || strlen(mime) >= sizeof w->mime)
+        return;
+
     int priority = 0;
     if (!strcasecmp(mime, "text/plain;charset=utf-8") ||
         !strcasecmp(mime, "text/plain; charset=utf-8"))
         priority = 3;
-    else if (!strcasecmp(mime, "UTF8_STRING"))
+    else if (w->priority < 2 && !strcasecmp(mime, "UTF8_STRING"))
         priority = 2;
-    else if (!strcasecmp(mime, "text/plain"))
+    else if (w->priority < 1 && !strcasecmp(mime, "text/plain"))
         priority = 1;
 
-    if (priority > w->priority && strlen(mime) < sizeof w->mime) {
+    if (priority > w->priority) {
         w->priority = priority;
         strcpy(w->mime, mime);
     }

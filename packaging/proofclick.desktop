@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ProofClick
+GenericName=Clipboard Sound Indicator
+Comment=Hear when your clipboard text changes
+Exec=proofclick-ui
+Icon=proofclick
+Terminal=false
+Categories=Utility;Audio;
+Keywords=clipboard;sound;click;wayland;kde;
+StartupWMClass=io.github.kartikeyakotkar.proofclick

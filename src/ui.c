@@ -1,0 +1,419 @@
+#include <canberra.h>
+#include <errno.h>
+#include <gtk/gtk.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static const unsigned char snap_wav[] = {
+#include "snap.inc"
+};
+
+static const unsigned char logo_svg[] = {
+#include "logo.inc"
+};
+
+typedef struct {
+    GtkWidget *window;
+    GtkWidget *status_label;
+    GtkWidget *toggle_switch;
+    GtkWidget *autostart_switch;
+    GPid daemon_pid;
+    bool updating_ui;
+    ca_context *audio;
+    int sound_fd;
+    char sound_path[32];
+} AppState;
+
+static int open_memfd_file(const char *name, const unsigned char *data, size_t len)
+{
+    int fd = memfd_create(name, MFD_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    size_t offset = 0;
+    while (offset < len) {
+        ssize_t n = write(fd, data + offset, len - offset);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0) {
+            close(fd);
+            return -1;
+        }
+        offset += (size_t)n;
+    }
+    return fd;
+}
+
+static char *pidfile_path(void)
+{
+    return g_build_filename(g_get_user_runtime_dir(), "proofclick.pid", NULL);
+}
+
+static GPid read_running_pid(void)
+{
+    char *path = pidfile_path();
+    char *contents = NULL;
+    GPid found = 0;
+    if (g_file_get_contents(path, &contents, NULL, NULL)) {
+        long pid = strtol(contents, NULL, 10);
+        if (pid > 0 && kill((pid_t)pid, 0) == 0) {
+            char proc_path[64];
+            snprintf(proc_path, sizeof(proc_path), "/proc/%ld/comm", pid);
+            char *comm = NULL;
+            if (g_file_get_contents(proc_path, &comm, NULL, NULL)) {
+                g_strstrip(comm);
+                if (strcmp(comm, "proofclick") == 0)
+                    found = (GPid)pid;
+                g_free(comm);
+            }
+        }
+        g_free(contents);
+    }
+    g_free(path);
+    return found;
+}
+
+static void write_pidfile(GPid pid)
+{
+    char *path = pidfile_path();
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%ld\n", (long)pid);
+    g_file_set_contents(path, buf, -1, NULL);
+    g_free(path);
+}
+
+static void remove_pidfile(void)
+{
+    char *path = pidfile_path();
+    unlink(path);
+    g_free(path);
+}
+
+static char *autostart_path(void)
+{
+    const char *cfg = g_get_user_config_dir();
+    return g_build_filename(cfg, "autostart", "proofclick.desktop", NULL);
+}
+
+static bool is_autostart_enabled(void)
+{
+    char *path = autostart_path();
+    bool exists = g_file_test(path, G_FILE_TEST_EXISTS);
+    g_free(path);
+    return exists;
+}
+
+static char *find_daemon_binary(void)
+{
+    char exe[4096];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (n > 0) {
+        exe[n] = '\0';
+        char *dir = g_path_get_dirname(exe);
+        char *sibling = g_build_filename(dir, "proofclick", NULL);
+        g_free(dir);
+        if (g_file_test(sibling, G_FILE_TEST_IS_EXECUTABLE))
+            return sibling;
+        g_free(sibling);
+    }
+    char *in_path = g_find_program_in_path("proofclick");
+    if (in_path)
+        return in_path;
+    return g_strdup("proofclick");
+}
+
+static void set_status_text(AppState *st, bool active, const char *detail)
+{
+    if (active) {
+        gtk_label_set_markup(GTK_LABEL(st->status_label),
+                             "<span weight='bold' foreground='#2ec27e'>● Watching clipboard</span>");
+    } else if (detail) {
+        char *escaped = g_markup_escape_text(detail, -1);
+        char *markup = g_strdup_printf("<span weight='bold' foreground='#e01b24'>● %s</span>", escaped);
+        gtk_label_set_markup(GTK_LABEL(st->status_label), markup);
+        g_free(markup);
+        g_free(escaped);
+    } else {
+        gtk_label_set_markup(GTK_LABEL(st->status_label),
+                             "<span weight='bold' foreground='#77767b'>○ Paused</span>");
+    }
+}
+
+static void stop_daemon(AppState *st)
+{
+    if (st->daemon_pid > 0) {
+        kill((pid_t)st->daemon_pid, SIGTERM);
+        waitpid((pid_t)st->daemon_pid, NULL, WNOHANG);
+        g_spawn_close_pid(st->daemon_pid);
+        st->daemon_pid = 0;
+    }
+    remove_pidfile();
+}
+
+static void on_daemon_exit(GPid pid, gint wait_status, gpointer user_data)
+{
+    AppState *st = user_data;
+    if (st->daemon_pid != pid) {
+        g_spawn_close_pid(pid);
+        return;
+    }
+    g_spawn_close_pid(pid);
+    st->daemon_pid = 0;
+
+    st->updating_ui = true;
+    gtk_switch_set_active(GTK_SWITCH(st->toggle_switch), FALSE);
+    st->updating_ui = false;
+
+    if (WIFEXITED(wait_status) && WEXITSTATUS(wait_status) != 0)
+        set_status_text(st, false, "Wayland ext-data-control-v1 unavailable");
+    else
+        set_status_text(st, false, NULL);
+}
+
+static bool start_daemon(AppState *st)
+{
+    if (st->daemon_pid > 0)
+        return true;
+
+    GPid existing = read_running_pid();
+    if (existing > 0) {
+        st->daemon_pid = existing;
+        set_status_text(st, true, NULL);
+        return true;
+    }
+
+    char *bin = find_daemon_binary();
+    char *argv[] = {bin, NULL};
+    GError *err = NULL;
+    GPid pid = 0;
+
+    gboolean ok = g_spawn_async(NULL, argv, NULL,
+                                G_SPAWN_DO_NOT_REAP_CHILD | G_SPAWN_SEARCH_PATH,
+                                NULL, NULL, &pid, &err);
+    g_free(bin);
+
+    if (!ok) {
+        set_status_text(st, false, err ? err->message : "Failed to start proofclick");
+        if (err)
+            g_error_free(err);
+        return false;
+    }
+
+    st->daemon_pid = pid;
+    write_pidfile(pid);
+    g_child_watch_add(pid, on_daemon_exit, st);
+    set_status_text(st, true, NULL);
+    return true;
+}
+
+static gboolean on_toggle_changed(GtkSwitch *sw, gboolean active, gpointer user_data)
+{
+    AppState *st = user_data;
+    if (st->updating_ui)
+        return FALSE;
+
+    if (active) {
+        if (!start_daemon(st)) {
+            st->updating_ui = true;
+            gtk_switch_set_active(sw, FALSE);
+            st->updating_ui = false;
+            return TRUE;
+        }
+    } else {
+        stop_daemon(st);
+        set_status_text(st, false, NULL);
+    }
+    return FALSE;
+}
+
+static gboolean on_autostart_changed(GtkSwitch *sw, gboolean active, gpointer user_data)
+{
+    (void)sw;
+    (void)user_data;
+    char *path = autostart_path();
+    if (active) {
+        char *dir = g_path_get_dirname(path);
+        g_mkdir_with_parents(dir, 0755);
+        g_free(dir);
+
+        char *bin = find_daemon_binary();
+        char *content = g_strdup_printf(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=ProofClick\n"
+            "Comment=Hear when your clipboard text changes\n"
+            "Exec=%s\n"
+            "Icon=proofclick\n"
+            "Terminal=false\n"
+            "Categories=Utility;Audio;\n",
+            bin);
+        g_file_set_contents(path, content, -1, NULL);
+        g_free(content);
+        g_free(bin);
+    } else {
+        unlink(path);
+    }
+    g_free(path);
+    return FALSE;
+}
+
+static void on_test_snap(GtkButton *btn, gpointer user_data)
+{
+    (void)btn;
+    AppState *st = user_data;
+    if (!st->audio || st->sound_fd < 0)
+        return;
+    int rc = ca_context_play(st->audio, 0, CA_PROP_MEDIA_FILENAME, st->sound_path, NULL);
+    if (rc < 0 && rc != CA_ERROR_DISABLED)
+        fprintf(stderr, "proofclick-ui: playback failed: %s\n", ca_strerror(rc));
+}
+
+static GtkWidget *make_row(const char *title, const char *subtitle, GtkWidget *control)
+{
+    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    gtk_widget_set_margin_top(row, 8);
+    gtk_widget_set_margin_bottom(row, 8);
+    gtk_widget_set_margin_start(row, 12);
+    gtk_widget_set_margin_end(row, 12);
+
+    GtkWidget *labels = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_set_hexpand(labels, TRUE);
+
+    GtkWidget *t = gtk_label_new(title);
+    gtk_widget_set_halign(t, GTK_ALIGN_START);
+    gtk_widget_add_css_class(t, "heading");
+
+    GtkWidget *s = gtk_label_new(subtitle);
+    gtk_widget_set_halign(s, GTK_ALIGN_START);
+    gtk_widget_add_css_class(s, "dim-label");
+    gtk_widget_add_css_class(s, "caption");
+
+    gtk_box_append(GTK_BOX(labels), t);
+    gtk_box_append(GTK_BOX(labels), s);
+    gtk_box_append(GTK_BOX(row), labels);
+
+    gtk_widget_set_valign(control, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(row), control);
+    return row;
+}
+
+static void on_activate(GtkApplication *app, gpointer user_data)
+{
+    AppState *st = user_data;
+
+    GtkWidget *win = gtk_application_window_new(app);
+    st->window = win;
+    gtk_window_set_title(GTK_WINDOW(win), "ProofClick");
+    gtk_window_set_default_size(GTK_WINDOW(win), 400, -1);
+    gtk_window_set_resizable(GTK_WINDOW(win), FALSE);
+
+    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+    gtk_widget_set_margin_top(root, 20);
+    gtk_widget_set_margin_bottom(root, 20);
+    gtk_widget_set_margin_start(root, 20);
+    gtk_widget_set_margin_end(root, 20);
+
+    // Header with embedded SVG logo
+    GtkWidget *header = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    gtk_widget_set_halign(header, GTK_ALIGN_CENTER);
+
+    GBytes *svg_bytes = g_bytes_new_static(logo_svg, sizeof(logo_svg));
+    GInputStream *stream = g_memory_input_stream_new_from_bytes(svg_bytes);
+    GdkPixbuf *pix = gdk_pixbuf_new_from_stream_at_scale(stream, 72, 72, TRUE, NULL, NULL);
+    g_object_unref(stream);
+    g_bytes_unref(svg_bytes);
+
+    if (pix) {
+        GdkTexture *tex = gdk_texture_new_for_pixbuf(pix);
+        GtkWidget *img = gtk_picture_new_for_paintable(GDK_PAINTABLE(tex));
+        gtk_widget_set_size_request(img, 72, 72);
+        gtk_widget_set_halign(img, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(header), img);
+        g_object_unref(tex);
+        g_object_unref(pix);
+    }
+
+    GtkWidget *title = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(title), "<span size='x-large' weight='bold'>ProofClick</span>");
+    gtk_box_append(GTK_BOX(header), title);
+
+    GtkWidget *sub = gtk_label_new("Hear when your clipboard text changes");
+    gtk_widget_add_css_class(sub, "dim-label");
+    gtk_box_append(GTK_BOX(header), sub);
+
+    st->status_label = gtk_label_new(NULL);
+    gtk_box_append(GTK_BOX(header), st->status_label);
+    gtk_box_append(GTK_BOX(root), header);
+
+    // Card frame with controls
+    GtkWidget *card = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(card), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(card, "boxed-list");
+
+    st->toggle_switch = gtk_switch_new();
+    g_signal_connect(st->toggle_switch, "state-set", G_CALLBACK(on_toggle_changed), st);
+    gtk_list_box_append(GTK_LIST_BOX(card),
+                        make_row("Clipboard Snap", "Play 45 ms click on text change", st->toggle_switch));
+
+    GtkWidget *test_btn = gtk_button_new_with_label("Play");
+    g_signal_connect(test_btn, "clicked", G_CALLBACK(on_test_snap), st);
+    gtk_list_box_append(GTK_LIST_BOX(card),
+                        make_row("Test Sound", "Check notification volume in Plasma", test_btn));
+
+    st->autostart_switch = gtk_switch_new();
+    gtk_switch_set_active(GTK_SWITCH(st->autostart_switch), is_autostart_enabled());
+    g_signal_connect(st->autostart_switch, "state-set", G_CALLBACK(on_autostart_changed), st);
+    gtk_list_box_append(GTK_LIST_BOX(card),
+                        make_row("Start at Login", "Auto-start background watcher", st->autostart_switch));
+
+    gtk_box_append(GTK_BOX(root), card);
+
+    GtkWidget *footer = gtk_label_new(
+        "Closing this window keeps the 3 MB watcher running in the background when enabled.");
+    gtk_label_set_wrap(GTK_LABEL(footer), TRUE);
+    gtk_label_set_justify(GTK_LABEL(footer), GTK_JUSTIFY_CENTER);
+    gtk_widget_add_css_class(footer, "dim-label");
+    gtk_widget_add_css_class(footer, "caption");
+    gtk_box_append(GTK_BOX(root), footer);
+
+    gtk_window_set_child(GTK_WINDOW(win), root);
+
+    st->updating_ui = true;
+    bool started = start_daemon(st);
+    gtk_switch_set_active(GTK_SWITCH(st->toggle_switch), started);
+    st->updating_ui = false;
+
+    gtk_window_present(GTK_WINDOW(win));
+}
+
+int main(int argc, char **argv)
+{
+    AppState st = {.sound_fd = -1};
+    st.sound_fd = open_memfd_file("proofclick.wav", snap_wav, sizeof(snap_wav));
+    if (st.sound_fd >= 0)
+        snprintf(st.sound_path, sizeof(st.sound_path), "/proc/self/fd/%d", st.sound_fd);
+
+    if (ca_context_create(&st.audio) == 0)
+        ca_context_change_props(st.audio, CA_PROP_APPLICATION_NAME, "ProofClick", NULL);
+    else
+        st.audio = NULL;
+
+    GtkApplication *app = gtk_application_new("io.github.kartikeyakotkar.proofclick",
+                                              G_APPLICATION_DEFAULT_FLAGS);
+    g_signal_connect(app, "activate", G_CALLBACK(on_activate), &st);
+    int status = g_application_run(G_APPLICATION(app), argc, argv);
+    g_object_unref(app);
+
+    // Keep the lightweight headless daemon running if enabled; only clean up audio/fd.
+    if (st.audio)
+        ca_context_destroy(st.audio);
+    if (st.sound_fd >= 0)
+        close(st.sound_fd);
+    return status;
+}

@@ -10,7 +10,7 @@
 
 Copy `hello`. **Snap.** Copy `hello` again. Silence. Copy `world`. **Snap.**
 
-ProofClick is a tiny C utility for KDE Plasma on Wayland. It plays a 45 ms mechanical click when it reads changed text from the clipboard. It runs in the background with no window, clipboard history, or network client.
+ProofClick is a tiny C utility for Wayland compositors exposing `ext-data-control-v1` (such as KDE Plasma). It plays a 45 ms mechanical click when it reads changed text from the clipboard, using **~3.4 MB RAM** and **0% idle CPU**, with no clipboard history or network client. Includes an optional GTK4 control UI (`proofclick-ui`) that closes cleanly while keeping the lightweight watcher running in the background.
 
 The snap confirms that readable text changed. A menu action or another app can trigger it too. ProofClick never listens to your keyboard, so it can't tell a failed copy from a successful copy of identical text.
 
@@ -20,6 +20,18 @@ The snap confirms that readable text changed. A menu action or another app can t
 ## Try it
 
 You need Linux and a Wayland compositor that exposes [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1). Tested with KWin 6.8.4 in a virtual session. ProofClick checks for the protocol at startup and uses the first seat. X11 and compositors offering only the older wlroots protocol are unsupported.
+
+### Download packages
+
+Get the latest release for your distribution from the [Releases page](https://github.com/KartikeyaKotkar/proofclick/releases/latest):
+
+| Distribution / Format | Package | Install / Run |
+| --- | --- | --- |
+| Debian / Ubuntu / Mint | `proofclick_*_amd64.deb` | `sudo apt install ./proofclick_*_amd64.deb` |
+| Fedora / RHEL | `proofclick-*.x86_64.rpm` | `sudo dnf install ./proofclick-*.x86_64.rpm` |
+| Universal Linux (Arch, Zorin, etc.) | `proofclick-linux-x86_64.AppImage` | `chmod +x proofclick-linux-x86_64.AppImage && ./proofclick-linux-x86_64.AppImage` |
+| Arch / CachyOS | [packaging/PKGBUILD](packaging/PKGBUILD) | `cd packaging && makepkg -si` |
+| Portable CLI (x86-64 / ARM64) | `proofclick-linux-x86_64` / `arm64` | `chmod +x proofclick-linux-* && ./proofclick-linux-*` |
 
 ### Portable executable
 
@@ -49,6 +61,13 @@ git clone https://github.com/KartikeyaKotkar/proofclick.git
 cd proofclick
 make
 ./build/bin/proofclick
+```
+
+To also build and launch the optional GTK4 control UI (requires `gtk4` / `libgtk-4-dev`):
+
+```sh
+make ui
+./build/bin/proofclick-ui
 ```
 
 Keep the terminal open and copy two different words in another window. Repeat the second word to check that it stays quiet. Press Ctrl+C in the ProofClick terminal to stop. Run one instance at a time.
