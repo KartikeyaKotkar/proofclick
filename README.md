@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/proofclick.svg" width="72" height="72" alt=""></p>
+<p align="center"><img src="assets/proofclick.svg" width="148" height="148" alt="Pip the woodpecker tapping a clipboard"></p>
 <h1 align="center">ProofClick</h1>
 <p align="center"><strong>Hear when your clipboard text changes.</strong></p>
 <p align="center">

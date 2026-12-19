@@ -1,4 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="ProofClick">
-  <rect width="96" height="96" rx="24" fill="#1b2026"/>
-  <path d="M18 42v12m12-23v34m12-46v58m12-40v22m12-31v40m12-25v10" stroke="#46f2ba" stroke-width="7" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Pip the woodpecker tapping a checked clipboard</title>
+  <defs>
+    <path id="board" d="M168 88h13q2-13 14-13t14 13h14q12 0 12 12v110q0 12-12 12h-55q-12 0-12-12V100q0-12 12-12Z"/>
+    <path id="bird" d="M48 73Q28 67 19 47q17 5 32 3Q36 40 33 22q43 18 60 28 33 16 32 51l-14 21c-17 15 14 33 12 59-2 23-16 33-38 34l-43-10L8 218l18-32q2-35 26-58l8-10Q40 98 48 73Z"/>
+    <path id="feet" d="M63 207l-3 17h20m13-18 3 17h18"/>
+    <path id="beak" d="M113 96q4 12-7 22l51-1Z"/>
+    <path id="tap" d="M143 86l-4-14m15 13 8-17m-17 67-10 9"/>
+  </defs>
+  <g stroke-linejoin="round" stroke-linecap="round" fill="none" stroke="#fff9e9">
+    <g stroke-width="16">
+      <use href="#bird"/>
+      <use href="#feet"/>
+      <use href="#board" transform="rotate(10 195 154)"/>
+      <use href="#beak"/>
+      <use href="#tap"/>
+    </g>
+    <g stroke="#18212b" stroke-width="7">
+      <g transform="rotate(10 195 154)">
+        <use href="#board" fill="#28c699"/>
+        <rect x="165" y="98" width="61" height="113" rx="6" fill="#fff9e9" stroke="none"/>
+        <path fill="#ffc34f" d="M177 102V89h7q0-13 11-13t11 13h7v13Z"/>
+        <path d="m178 156 12 11 23-30" stroke="#008666" stroke-width="10"/>
+      </g>
+      <use href="#feet" stroke-width="10"/>
+      <use href="#feet" stroke="#ffb635" stroke-width="4"/>
+      <use href="#bird" fill="#18212b"/>
+      <path fill="#fff9e9" stroke="none" d="M48 95C69 99 69 69 95 71c14 1 27 14 25 31-2 15-21 20-22 36-1 13 27 38 16 58-12 23-52 18-57-6-4-23 33-50 13-70Z"/>
+      <path fill="#f04a3b" d="M48 73Q28 67 19 47q17 5 32 3Q36 40 33 22q43 18 60 28 24 12 29 37Q99 52 67 80L48 91Z"/>
+      <path fill="#18212b" d="M68 135c29 11 19 54-27 60l-16 2q11-60 43-62Z"/>
+      <path d="M48 168l9-9m7 13 8-10" stroke="#fff9e9" stroke-width="6"/>
+      <ellipse cx="99" cy="94" rx="7.5" ry="11" fill="#18212b" stroke="none" transform="rotate(-15 99 94)"/>
+      <circle cx="101" cy="91" r="2.6" fill="#fff9e9" stroke="none"/>
+      <use href="#beak" fill="#ffb635"/>
+      <use href="#tap"/>
+    </g>
+  </g>
 </svg>
