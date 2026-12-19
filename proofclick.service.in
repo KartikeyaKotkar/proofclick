@@ -1,0 +1,11 @@
+[Unit]
+Description=Play a quiet snap when clipboard text changes
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart="@PREFIX@/bin/proofclick"
+
+[Install]
+WantedBy=graphical-session.target
