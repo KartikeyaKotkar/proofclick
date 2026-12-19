@@ -1,0 +1,28 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev python3
+      - name: Test clipboard events and captured audio
+        run: make test
+      - name: Test the installed layout
+        run: |
+          make install PREFIX="$RUNNER_TEMP/ProofClick"
+          python3 tests/test.py "$RUNNER_TEMP/ProofClick/bin/proofclick"
