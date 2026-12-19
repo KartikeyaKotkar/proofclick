@@ -20,7 +20,7 @@ Section: utils
 Priority: optional
 Architecture: $ARCH
 Maintainer: Kartikeya Kotkar <https://github.com/KartikeyaKotkar/proofclick>
-Depends: libwayland-client0, libsodium23 | libsodium26, libcanberra0, libcanberra-pulse | libcanberra-gstreamer
+Depends: libwayland-client0, libsodium23 | libsodium26, libcanberra0, libcanberra-pulse | libcanberra-gstreamer, libx11-6, libxfixes3
 Recommends: libgtk-4-1
 Description: Hear when your Wayland clipboard text changes
  ProofClick plays a 45 ms mechanical snap when readable clipboard text

@@ -12,6 +12,7 @@ from contextlib import contextmanager
 PLAIN = "text/plain"
 UTF8 = "text/plain;charset=utf-8"
 MANAGER = "ext_data_control_manager_v1"
+WLR_MANAGER = "zwlr_data_control_manager_v1"
 OFFER = 0xFF000000  # First server-assigned Wayland object ID.
 
 with wave.open("assets/snap.wav", "rb") as wav:
@@ -68,10 +69,10 @@ class Clipboard:
         while data:
             data = data[self.conn.sendmsg([data]):]
 
-    def advertise(self, supported):
+    def advertise(self, supported, manager_name=MANAGER):
         registry, = struct.unpack("=I", self.request(1, 1))  # wl_display.get_registry
         sync, = struct.unpack("=I", self.request(1, 0))
-        globals_ = ["wl_seat"] + ([MANAGER] if supported else [])
+        globals_ = ["wl_seat"] + ([manager_name] if supported else [])
         for name, interface in enumerate(globals_, 1):
             self.send(event(registry, 0, uint(name) + string(interface) + uint(1)))
         self.send(event(sync, 0, uint(0)) + event(1, 1, uint(sync)))
@@ -94,37 +95,37 @@ class Clipboard:
         assert len(self.fds) == int(bool(expect))
         return self.fds.pop() if expect else None
 
-    def audio(self, snap):
+    def audio(self, snap, expected_pcm=SNAP):
         pipe = self.program.stdout
         if snap:
             pcm = b""
-            while len(pcm) < len(SNAP):
+            while len(pcm) < len(expected_pcm):
                 assert select.select([pipe], [], [], 2)[0], "missing snap"
-                block = os.read(pipe.fileno(), len(SNAP) - len(pcm))
+                block = os.read(pipe.fileno(), len(expected_pcm) - len(pcm))
                 assert block, "audio pipe closed"
                 pcm += block
-            assert pcm == SNAP, "unexpected waveform"
+            assert pcm == expected_pcm, "unexpected waveform"
         assert not select.select([pipe], [], [], 0.04)[0], "unexpected sound"
 
-    def copy(self, data, snap):
+    def copy(self, data, snap, expected_pcm=SNAP):
         fd = self.offer(PLAIN, UTF8, expect=UTF8)
         with os.fdopen(fd, "wb") as out:
             out.write(data)
-        self.audio(snap)
+        self.audio(snap, expected_pcm=expected_pcm)
 
 
 @contextmanager
-def session(supported=True):
+def session(supported=True, manager_name=MANAGER, extra_args=()):
     server, client = socket.socketpair()
     env = dict(os.environ, WAYLAND_SOCKET=str(client.fileno()),
                WAYLAND_DISPLAY="/nonexistent-proofclick", CANBERRA_DRIVER="alsa",
                ALSA_CONFIG_PATH="tests/alsa.conf")
-    with server, client, subprocess.Popen([sys.argv[1]], env=env, pass_fds=[client.fileno()],
+    with server, client, subprocess.Popen([sys.argv[1], *extra_args], env=env, pass_fds=[client.fileno()],
                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as program:
         client.close()
         try:
             cb = Clipboard(server, program)
-            cb.advertise(supported)
+            cb.advertise(supported, manager_name=manager_name)
             yield cb
             if supported:
                 cb.send(event(cb.device, 2))  # finished
@@ -192,7 +193,16 @@ def test():
     with session() as cb:
         cb.send(event(cb.device, 1, uint(0)))
         cb.copy(b"first", True)
-    print("PASS: Wayland offers, privacy, change detection, cancellation, timeout and exact audio")
+    with session(manager_name=WLR_MANAGER) as cb:
+        cb.copy(b"baseline", False)
+        cb.copy(b"wlr-changed", True)
+    for preset in ("thock", "pop"):
+        with wave.open(f"assets/{preset}.wav", "rb") as w:
+            preset_pcm = w.readframes(w.getnframes())
+        with session(extra_args=("--sound", preset)) as cb:
+            cb.copy(b"baseline", False)
+            cb.copy(b"preset-changed", True, expected_pcm=preset_pcm)
+    print("PASS: Wayland ext/wlr offers, presets, privacy, change detection, cancellation, timeout and exact audio")
 
 
 if __name__ == "__main__":

@@ -48,7 +48,13 @@ static bool ct_equal(const uint8_t *a, const uint8_t *b, size_t n) {
     _lastChangeCount = -1;
 
     _statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
-    _statusItem.button.title = @"PC";
+    NSImage *icon = [NSImage imageNamed:@"proofclick-menubar"];
+    if (icon) {
+        icon.size = NSMakeSize(18, 18);
+        _statusItem.button.image = icon;
+    } else {
+        _statusItem.button.title = @"PC";
+    }
     _statusItem.button.toolTip = @"ProofClick";
 
     NSMenu *menu = [[NSMenu alloc] init];
@@ -83,7 +89,11 @@ static bool ct_equal(const uint8_t *a, const uint8_t *b, size_t n) {
     (void)sender;
     _muted = !_muted;
     _muteItem.state = _muted ? NSControlStateValueOn : NSControlStateValueOff;
-    _statusItem.button.title = _muted ? @"PC (Muted)" : @"PC";
+    if (_statusItem.button.image) {
+        _statusItem.button.appearsDisabled = _muted;
+    } else {
+        _statusItem.button.title = _muted ? @"PC (Muted)" : @"PC";
+    }
 }
 
 - (void)testSnap:(id)sender {

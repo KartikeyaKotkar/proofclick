@@ -14,21 +14,32 @@
 static const unsigned char snap_wav[] = {
 #include "snap.inc"
 };
+static const unsigned char thock_wav[] = {
+#include "thock.inc"
+};
+static const unsigned char pop_wav[] = {
+#include "pop.inc"
+};
 
 static const unsigned char logo_svg[] = {
 #include "logo.inc"
 };
+
+static const char *const SOUND_NAMES[] = {"snap", "thock", "pop"};
+static const char *const SOUND_LABELS[] = {"Snap (Crisp)", "Thock (Warm)", "Pop (Soft)"};
 
 typedef struct {
     GtkWidget *window;
     GtkWidget *status_label;
     GtkWidget *toggle_switch;
     GtkWidget *autostart_switch;
+    GtkWidget *sound_dropdown;
     GPid daemon_pid;
     bool updating_ui;
+    int sound_idx;
     ca_context *audio;
-    int sound_fd;
-    char sound_path[32];
+    int sound_fds[3];
+    char sound_paths[3][32];
 } AppState;
 
 static int open_memfd_file(const char *name, const unsigned char *data, size_t len)
@@ -92,6 +103,40 @@ static void remove_pidfile(void)
 {
     char *path = pidfile_path();
     unlink(path);
+    g_free(path);
+}
+
+static char *sound_config_path(void)
+{
+    return g_build_filename(g_get_user_config_dir(), "proofclick", "sound", NULL);
+}
+
+static int load_saved_sound(void)
+{
+    char *path = sound_config_path();
+    char *contents = NULL;
+    int idx = 0;
+    if (g_file_get_contents(path, &contents, NULL, NULL)) {
+        g_strstrip(contents);
+        for (int i = 0; i < 3; i++) {
+            if (strcmp(contents, SOUND_NAMES[i]) == 0) {
+                idx = i;
+                break;
+            }
+        }
+        g_free(contents);
+    }
+    g_free(path);
+    return idx;
+}
+
+static void save_sound(int idx)
+{
+    char *path = sound_config_path();
+    char *dir = g_path_get_dirname(path);
+    g_mkdir_with_parents(dir, 0755);
+    g_free(dir);
+    g_file_set_contents(path, SOUND_NAMES[idx], -1, NULL);
     g_free(path);
 }
 
@@ -190,7 +235,7 @@ static bool start_daemon(AppState *st)
     }
 
     char *bin = find_daemon_binary();
-    char *argv[] = {bin, NULL};
+    char *argv[] = {bin, "--sound", (char *)SOUND_NAMES[st->sound_idx], NULL};
     GError *err = NULL;
     GPid pid = 0;
 
@@ -236,7 +281,7 @@ static gboolean on_toggle_changed(GtkSwitch *sw, gboolean active, gpointer user_
 static gboolean on_autostart_changed(GtkSwitch *sw, gboolean active, gpointer user_data)
 {
     (void)sw;
-    (void)user_data;
+    AppState *st = user_data;
     char *path = autostart_path();
     if (active) {
         char *dir = g_path_get_dirname(path);
@@ -249,11 +294,11 @@ static gboolean on_autostart_changed(GtkSwitch *sw, gboolean active, gpointer us
             "Type=Application\n"
             "Name=ProofClick\n"
             "Comment=Hear when your clipboard text changes\n"
-            "Exec=%s\n"
+            "Exec=%s --sound %s\n"
             "Icon=proofclick\n"
             "Terminal=false\n"
             "Categories=Utility;Audio;\n",
-            bin);
+            bin, SOUND_NAMES[st->sound_idx]);
         g_file_set_contents(path, content, -1, NULL);
         g_free(content);
         g_free(bin);
@@ -268,11 +313,31 @@ static void on_test_snap(GtkButton *btn, gpointer user_data)
 {
     (void)btn;
     AppState *st = user_data;
-    if (!st->audio || st->sound_fd < 0)
+    int idx = st->sound_idx;
+    if (!st->audio || st->sound_fds[idx] < 0)
         return;
-    int rc = ca_context_play(st->audio, 0, CA_PROP_MEDIA_FILENAME, st->sound_path, NULL);
+    int rc = ca_context_play(st->audio, 0, CA_PROP_MEDIA_FILENAME, st->sound_paths[idx], NULL);
     if (rc < 0 && rc != CA_ERROR_DISABLED)
         fprintf(stderr, "proofclick-ui: playback failed: %s\n", ca_strerror(rc));
+}
+
+static void on_sound_changed(GObject *obj, GParamSpec *pspec, gpointer user_data)
+{
+    (void)pspec;
+    AppState *st = user_data;
+    if (st->updating_ui)
+        return;
+    guint sel = gtk_drop_down_get_selected(GTK_DROP_DOWN(obj));
+    if (sel >= 3)
+        return;
+    st->sound_idx = (int)sel;
+    save_sound(st->sound_idx);
+    if (gtk_switch_get_active(GTK_SWITCH(st->toggle_switch))) {
+        stop_daemon(st);
+        start_daemon(st);
+    }
+    if (gtk_switch_get_active(GTK_SWITCH(st->autostart_switch)))
+        on_autostart_changed(GTK_SWITCH(st->autostart_switch), TRUE, st);
 }
 
 static GtkWidget *make_row(const char *title, const char *subtitle, GtkWidget *control)
@@ -370,6 +435,12 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     gtk_list_box_append(GTK_LIST_BOX(card),
                         make_row("Clipboard Snap", "Play 45 ms click on text change", st->toggle_switch));
 
+    st->sound_dropdown = gtk_drop_down_new_from_strings(SOUND_LABELS);
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(st->sound_dropdown), (guint)st->sound_idx);
+    g_signal_connect(st->sound_dropdown, "notify::selected", G_CALLBACK(on_sound_changed), st);
+    gtk_list_box_append(GTK_LIST_BOX(card),
+                        make_row("Click Sound", "Choose embedded 45 ms preset", st->sound_dropdown));
+
     GtkWidget *test_btn = gtk_button_new_with_label("Play");
     g_signal_connect(test_btn, "clicked", G_CALLBACK(on_test_snap), st);
     gtk_list_box_append(GTK_LIST_BOX(card),
@@ -403,10 +474,17 @@ static void on_activate(GtkApplication *app, gpointer user_data)
 
 int main(int argc, char **argv)
 {
-    AppState st = {.sound_fd = -1};
-    st.sound_fd = open_memfd_file("proofclick.wav", snap_wav, sizeof(snap_wav));
-    if (st.sound_fd >= 0)
-        snprintf(st.sound_path, sizeof(st.sound_path), "/proc/self/fd/%d", st.sound_fd);
+    AppState st = {.sound_fds = {-1, -1, -1}};
+    st.sound_idx = load_saved_sound();
+
+    const unsigned char *wavs[3] = {snap_wav, thock_wav, pop_wav};
+    const size_t wav_lens[3] = {sizeof(snap_wav), sizeof(thock_wav), sizeof(pop_wav)};
+    for (int i = 0; i < 3; i++) {
+        st.sound_fds[i] = open_memfd_file("proofclick.wav", wavs[i], wav_lens[i]);
+        if (st.sound_fds[i] >= 0)
+            snprintf(st.sound_paths[i], sizeof(st.sound_paths[i]), "/proc/self/fd/%d",
+                     st.sound_fds[i]);
+    }
 
     if (ca_context_create(&st.audio) == 0)
         ca_context_change_props(st.audio, CA_PROP_APPLICATION_NAME, "ProofClick", NULL);
@@ -419,10 +497,12 @@ int main(int argc, char **argv)
     int status = g_application_run(G_APPLICATION(app), argc, argv);
     g_object_unref(app);
 
-    // Keep the lightweight headless daemon running if enabled; only clean up audio/fd.
+    // Keep the lightweight headless daemon running if enabled; only clean up audio/fds.
     if (st.audio)
         ca_context_destroy(st.audio);
-    if (st.sound_fd >= 0)
-        close(st.sound_fd);
+    for (int i = 0; i < 3; i++) {
+        if (st.sound_fds[i] >= 0)
+            close(st.sound_fds[i]);
+    }
     return status;
 }

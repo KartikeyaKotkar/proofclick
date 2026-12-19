@@ -24,7 +24,7 @@ Release:        $RPM_RELEASE%{?dist}
 Summary:        Hear when your Wayland clipboard text changes
 License:        MIT
 URL:            https://github.com/KartikeyaKotkar/proofclick
-Requires:       wayland-libs-client, libsodium, libcanberra, gtk4
+Requires:       wayland-libs-client, libsodium, libcanberra, libX11, libXfixes, gtk4
 
 %description
 ProofClick plays a 45 ms mechanical snap when readable clipboard text
@@ -41,6 +41,7 @@ cp -a "$STAGE"/* %{buildroot}/
 /usr/share/icons/hicolor/scalable/apps/proofclick.svg
 /usr/share/licenses/proofclick/LICENSE
 /usr/share/licenses/proofclick/ext-data-control-v1.xml
+/usr/share/licenses/proofclick/wlr-data-control-unstable-v1.xml
 EOF
 
 rpmbuild --define "_topdir $TOPDIR" -bb "$TOPDIR/SPECS/proofclick.spec"

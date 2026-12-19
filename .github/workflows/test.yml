@@ -19,7 +19,7 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev python3
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev python3
       - name: Test clipboard events and captured audio
         run: make test
       - name: Test the installed layout

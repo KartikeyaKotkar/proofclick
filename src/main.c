@@ -1,35 +1,53 @@
 #include "proofclick.h"
 #include <canberra.h>
 #include <errno.h>
-#include <sys/mman.h>
+#include <signal.h>
 #include <sodium.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <unistd.h>
 
 static ca_context *audio;
-static char sound[32];
-static const unsigned char snap[] = {
+static char sound[4096];
+static volatile sig_atomic_t muted;
+
+static const unsigned char snap_wav[] = {
 #include "snap.inc"
 };
+static const unsigned char thock_wav[] = {
+#include "thock.inc"
+};
+static const unsigned char pop_wav[] = {
+#include "pop.inc"
+};
+
+static void on_sigusr1(int sig)
+{
+    (void)sig;
+    muted = !muted;
+}
 
 void play_snap(void)
 {
+    if (muted)
+        return;
     int rc = ca_context_play(audio, 0, CA_PROP_MEDIA_FILENAME, sound, NULL);
     if (rc < 0 && rc != CA_ERROR_DISABLED)
         fprintf(stderr, "proofclick: playback failed: %s\n", ca_strerror(rc));
 }
 
-// libcanberra opens a filename for each playback. Keep the bundled WAV in RAM.
-static int open_sound(void)
+// libcanberra opens a filename for each playback. Keep bundled WAVs in RAM.
+static int open_sound_mem(const unsigned char *data, size_t len)
 {
     int fd = memfd_create("proofclick.wav", MFD_CLOEXEC);
     if (fd < 0)
         return -1;
     size_t offset = 0;
-    while (offset < sizeof snap) {
-        ssize_t n = write(fd, snap + offset, sizeof snap - offset);
+    while (offset < len) {
+        ssize_t n = write(fd, data + offset, len - offset);
         if (n < 0 && errno == EINTR)
             continue;
         if (n <= 0) {
@@ -52,32 +70,68 @@ int main(int argc, char **argv)
         return fwrite(notices, 1, sizeof notices, stdout) == sizeof notices ? 0 : 1;
     }
 #endif
-    if (argc != 1) {
-        if (argc == 2 && !strcmp(argv[1], "--help")) {
-            puts("Usage: proofclick\nPlay a snap when Wayland clipboard text changes. Ctrl+C stops watching.");
+    const char *sound_arg = "snap";
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--help")) {
+            puts("Usage: proofclick [--sound snap|thock|pop|PATH]\n"
+                 "Play a click when clipboard text changes. Send SIGUSR1 to toggle mute.");
             return 0;
         }
-        fputs("Usage: proofclick [--help]\n", stderr);
-        return 2;
+        if (!strcmp(argv[i], "--sound") && i + 1 < argc) {
+            sound_arg = argv[++i];
+        } else {
+            fputs("Usage: proofclick [--sound snap|thock|pop|PATH] [--help]\n", stderr);
+            return 2;
+        }
     }
+
     if (prctl(PR_SET_DUMPABLE, 0) < 0 || sodium_init() < 0) {
         fputs("proofclick: cannot initialize private clipboard processing.\n", stderr);
         return 1;
     }
-    int fd = open_sound();
-    if (fd < 0) {
-        fputs("proofclick: cannot load the embedded snap into memory.\n", stderr);
-        return 1;
+
+    int fd = -1;
+    if (!strcmp(sound_arg, "snap")) {
+        fd = open_sound_mem(snap_wav, sizeof snap_wav);
+    } else if (!strcmp(sound_arg, "thock")) {
+        fd = open_sound_mem(thock_wav, sizeof thock_wav);
+    } else if (!strcmp(sound_arg, "pop")) {
+        fd = open_sound_mem(pop_wav, sizeof pop_wav);
+    } else {
+        if (access(sound_arg, R_OK) != 0 || strlen(sound_arg) >= sizeof sound) {
+            fprintf(stderr, "proofclick: cannot read sound file: %s\n", sound_arg);
+            return 1;
+        }
+        snprintf(sound, sizeof sound, "%s", sound_arg);
     }
+
+    if (fd < 0 && sound[0] != '/') {
+        // Custom relative path is allowed if readable.
+        if (!strcmp(sound_arg, "snap") || !strcmp(sound_arg, "thock") || !strcmp(sound_arg, "pop")) {
+            fputs("proofclick: cannot load the embedded sound into memory.\n", stderr);
+            return 1;
+        }
+    }
+
+    struct sigaction sa = {.sa_handler = on_sigusr1, .sa_flags = SA_RESTART};
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGUSR1, &sa, NULL);
+
     int rc = ca_context_create(&audio);
     if (rc < 0) {
-        close(fd);
+        if (fd >= 0)
+            close(fd);
         fprintf(stderr, "proofclick: audio initialization failed: %s\n", ca_strerror(rc));
         return 1;
     }
     ca_context_change_props(audio, CA_PROP_APPLICATION_NAME, "ProofClick", NULL);
-    int status = watch_clipboard();
+
+    int status = watch_wayland_clipboard();
+    if (status == -2)
+        status = watch_x11_clipboard();
+
     ca_context_destroy(audio);
-    close(fd);
+    if (fd >= 0)
+        close(fd);
     return status;
 }

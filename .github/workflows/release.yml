@@ -37,7 +37,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libwayland-dev libwayland-bin \
-            libsodium-dev libcanberra-dev libgtk-4-dev python3 \
+            libsodium-dev libcanberra-dev libx11-dev libxfixes-dev libgtk-4-dev python3 \
             dpkg-dev rpm file curl ca-certificates libfuse2t64
 
       - name: Build and test
@@ -91,7 +91,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libwayland-dev libwayland-bin \
-            libsodium-dev libcanberra-dev python3
+            libsodium-dev libcanberra-dev libx11-dev libxfixes-dev python3
 
       - name: Build and test arm64 binary
         run: |
@@ -126,8 +126,9 @@ jobs:
         run: |
           mkdir -p build
           od -An -v -tu1 assets/snap.wav | sed -E 's/([0-9]+)/\1,/g' > build/snap.inc
+          x86_64-w64-mingw32-windres src/windows.rc -O coff -o build/windows.res
           x86_64-w64-mingw32-gcc -std=c11 -O2 -s -Wall -Wextra -Wpedantic -municode -mwindows -Ibuild \
-            src/windows.c -luser32 -lshell32 -lbcrypt -lwinmm -o build/proofclick-windows-x86_64.exe
+            src/windows.c build/windows.res -luser32 -lshell32 -lbcrypt -lwinmm -o build/proofclick-windows-x86_64.exe
           (cd build && sha256sum proofclick-windows-x86_64.exe > proofclick-windows-x86_64.exe.sha256)
 
       - name: Upload Windows release artifacts
@@ -154,6 +155,7 @@ jobs:
             src/macos.m -framework Cocoa -framework Security \
             -o build/ProofClick.app/Contents/MacOS/ProofClick
           strip build/ProofClick.app/Contents/MacOS/ProofClick
+          cp assets/proofclick-menubar.png build/ProofClick.app/Contents/Resources/
           cat > build/ProofClick.app/Contents/Info.plist <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

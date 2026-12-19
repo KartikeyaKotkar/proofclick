@@ -48,19 +48,21 @@ The `.deb`, `.rpm`, and `.AppImage` packages include **ProofClick UI** — a tin
 
 ## Build from source (Linux)
 
-You need a Wayland compositor that exposes [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1) (such as KDE Plasma / KWin, Sway, or Hyprland). X11 and compositors offering only the older wlroots protocol are unsupported on Linux.
+You need a Wayland compositor exposing [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1) or `zwlr-data-control-v1` (KDE Plasma, Sway, Hyprland), or an **X11** session (`XFixes`).
 
 | Distribution | Packages |
 | --- | --- |
-| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra` *(+ `gtk4` for UI)* |
-| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev` *(+ `libgtk-4-dev` for UI)* |
+| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra libx11 libxfixes` *(+ `gtk4` for UI)* |
+| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev` *(+ `libgtk-4-dev` for UI)* |
 
 ```sh
 git clone https://github.com/KartikeyaKotkar/proofclick.git
 cd proofclick
 make
-./build/bin/proofclick
+./build/bin/proofclick          # or --sound thock | pop | /path/to/sound.wav
 ```
+
+Send `SIGUSR1` (`kill -USR1 $(pidof proofclick)`) to toggle mute at any time.
 
 To build and launch the optional GTK4 UI:
 

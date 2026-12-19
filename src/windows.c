@@ -251,7 +251,9 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE prev, LPWSTR cmdline, int show)
     app.nid.uID = 1;
     app.nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     app.nid.uCallbackMessage = WM_TRAYICON;
-    app.nid.hIcon = LoadIconW(NULL, IDI_APPLICATION);
+    app.nid.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(1));
+    if (!app.nid.hIcon)
+        app.nid.hIcon = LoadIconW(NULL, IDI_APPLICATION);
     wcsncpy(app.nid.szTip, L"ProofClick (Active)", ARRAYSIZE(app.nid.szTip) - 1);
     app.nid.szTip[ARRAYSIZE(app.nid.szTip) - 1] = L'\0';
     Shell_NotifyIconW(NIM_ADD, &app.nid);
