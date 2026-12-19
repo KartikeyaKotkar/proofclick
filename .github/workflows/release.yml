@@ -124,8 +124,9 @@ jobs:
 
       - name: Build Windows executable
         run: |
-          make build/snap.inc
-          x86_64-w64-mingw32-gcc -std=c11 -O2 -s -Wall -Wextra -Wpedantic -mwindows -Ibuild \
+          mkdir -p build
+          od -An -v -tu1 assets/snap.wav | sed -E 's/([0-9]+)/\1,/g' > build/snap.inc
+          x86_64-w64-mingw32-gcc -std=c11 -O2 -s -Wall -Wextra -Wpedantic -municode -mwindows -Ibuild \
             src/windows.c -luser32 -lshell32 -lbcrypt -lwinmm -o build/proofclick-windows-x86_64.exe
           (cd build && sha256sum proofclick-windows-x86_64.exe > proofclick-windows-x86_64.exe.sha256)
 

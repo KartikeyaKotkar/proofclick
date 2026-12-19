@@ -82,7 +82,7 @@ static void set_autostart(bool enable)
         DWORD len = GetModuleFileNameW(NULL, exe, MAX_PATH);
         if (len > 0 && len < MAX_PATH) {
             wchar_t quoted[MAX_PATH + 4];
-            _snwprintf(quoted, MAX_PATH + 4, L"\"%s\"", exe);
+            swprintf(quoted, MAX_PATH + 4, L"\"%ls\"", exe);
             RegSetValueExW(hkey, L"ProofClick", 0, REG_SZ,
                            (const BYTE *)quoted,
                            (DWORD)((wcslen(quoted) + 1) * sizeof(wchar_t)));
@@ -190,8 +190,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
         switch (LOWORD(wparam)) {
         case ID_TRAY_MUTE:
             app.muted = !app.muted;
-            wcscpy_s(app.nid.szTip, ARRAYSIZE(app.nid.szTip),
-                     app.muted ? L"ProofClick (Muted)" : L"ProofClick (Active)");
+            wcsncpy(app.nid.szTip,
+                    app.muted ? L"ProofClick (Muted)" : L"ProofClick (Active)",
+                    ARRAYSIZE(app.nid.szTip) - 1);
+            app.nid.szTip[ARRAYSIZE(app.nid.szTip) - 1] = L'\0';
             Shell_NotifyIconW(NIM_MODIFY, &app.nid);
             break;
         case ID_TRAY_TEST:
@@ -250,7 +252,8 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE prev, LPWSTR cmdline, int show)
     app.nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     app.nid.uCallbackMessage = WM_TRAYICON;
     app.nid.hIcon = LoadIconW(NULL, IDI_APPLICATION);
-    wcscpy_s(app.nid.szTip, ARRAYSIZE(app.nid.szTip), L"ProofClick (Active)");
+    wcsncpy(app.nid.szTip, L"ProofClick (Active)", ARRAYSIZE(app.nid.szTip) - 1);
+    app.nid.szTip[ARRAYSIZE(app.nid.szTip) - 1] = L'\0';
     Shell_NotifyIconW(NIM_ADD, &app.nid);
 
     // Establish silent baseline from current clipboard contents.
