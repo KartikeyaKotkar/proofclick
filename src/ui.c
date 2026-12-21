@@ -507,17 +507,52 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     gtk_window_present(GTK_WINDOW(win));
 }
 
+static int on_command_line(GApplication *app, GApplicationCommandLine *cmd, gpointer data)
+{
+    AppState *st = data;
+    int argc;
+    g_auto(GStrv) argv = g_application_command_line_get_arguments(cmd, &argc);
+    if (argc == 1 && GTK_IS_APPLICATION(app)) {
+        g_application_activate(app);
+        return 0;
+    }
+    bool start = argc == 2 && !strcmp(argv[1], "--start-watcher");
+    if (!start && !(argc == 2 && !strcmp(argv[1], "--stop-watcher"))) {
+        g_application_command_line_printerr(cmd,
+            "Usage: proofclick-ui [--start-watcher|--stop-watcher]\n");
+        return 2;
+    }
+
+    // Forward launcher actions to the panel if it already owns the watcher.
+    if (st->window) {
+        gtk_switch_set_active(GTK_SWITCH(st->toggle_switch), start);
+        return (st->daemon_pid > 0) == start ? 0 : 1;
+    }
+    if (start)
+        return start_daemon(st) ? 0 : 1;
+    st->daemon_pid = read_running_pid();
+    if (st->daemon_pid)
+        stop_daemon(st);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     AppState st = {.sound_fds = {-1, -1, -1}};
     st.sound_idx = load_saved_sound();
-    if (argc == 2 && !strcmp(argv[1], "--start-watcher"))
-        return start_daemon(&st) ? 0 : 1;
-
-    GtkApplication *app = gtk_application_new("io.github.kartikeyakotkar.proofclick",
-                                              (GApplicationFlags)0);
-    g_signal_connect(app, "activate", G_CALLBACK(on_activate), &st);
-    int status = g_application_run(G_APPLICATION(app), argc, argv);
+    const char *id = "io.github.kartikeyakotkar.proofclick";
+    GApplicationFlags flags = G_APPLICATION_HANDLES_COMMAND_LINE;
+    GApplication *app;
+    if (argc == 2 && (!strcmp(argv[1], "--start-watcher") ||
+                      !strcmp(argv[1], "--stop-watcher"))) {
+        // A launcher action needs no GTK initialization or display connection.
+        app = g_application_new(id, flags);
+    } else {
+        app = G_APPLICATION(gtk_application_new(id, flags));
+        g_signal_connect(app, "activate", G_CALLBACK(on_activate), &st);
+    }
+    g_signal_connect(app, "command-line", G_CALLBACK(on_command_line), &st);
+    int status = g_application_run(app, argc, argv);
     g_object_unref(app);
 
     // Keep the lightweight headless daemon running if enabled; only clean up audio/fds.

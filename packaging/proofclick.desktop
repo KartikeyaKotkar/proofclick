@@ -6,6 +6,17 @@ Comment=Hear when your clipboard text changes
 Exec=proofclick-ui
 Icon=proofclick
 Terminal=false
-Categories=Utility;Audio;
+Categories=Utility;
 Keywords=clipboard;sound;click;wayland;x11;kde;
 StartupWMClass=io.github.kartikeyakotkar.proofclick
+Actions=StartWatcher;StopWatcher;
+
+[Desktop Action StartWatcher]
+Name=Start Watching
+Exec=proofclick-ui --start-watcher
+Icon=media-playback-start
+
+[Desktop Action StopWatcher]
+Name=Stop Watching
+Exec=proofclick-ui --stop-watcher
+Icon=media-playback-stop

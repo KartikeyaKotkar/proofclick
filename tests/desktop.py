@@ -9,7 +9,8 @@ from test import Clipboard
 assert os.environ.get("PROOFCLICK_TEST_DISPLAY") == os.environ["DISPLAY"]
 with tempfile.TemporaryDirectory() as home:
     env = dict(HOME=home, XDG_RUNTIME_DIR=home, PATH="/usr/bin", LANG="C.UTF-8",
-               DISPLAY=os.environ["DISPLAY"], GDK_BACKEND="x11", CANBERRA_DRIVER="alsa",
+               DISPLAY=os.environ["DISPLAY"], PROOFCLICK_TEST_DISPLAY=os.environ["DISPLAY"],
+               GDK_BACKEND="x11", CANBERRA_DRIVER="alsa",
                ALSA_CONFIG_PATH="tests/alsa.conf")
     if "XAUTHORITY" in os.environ:
         env["XAUTHORITY"] = os.environ["XAUTHORITY"]
@@ -28,4 +29,6 @@ with tempfile.TemporaryDirectory() as home:
     preview = sp.check_output(["build/bin/test-ui"], env=env, timeout=10)
     with wave.open("assets/pop.wav", "rb") as wav:
         assert preview == wav.readframes(wav.getnframes())
-print("PASS: X11 privacy, INCR, duplicates, audio and UI controls")
+    sp.run(["dbus-run-session", "--", "python3", "tests/launcher.py"], env=env,
+           check=True, timeout=30)
+print("PASS: X11 privacy, INCR, duplicates, audio, launcher actions and UI controls")

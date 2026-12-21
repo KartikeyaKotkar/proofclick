@@ -50,6 +50,13 @@ Windows uses the native system tray and macOS uses a Cocoa menu bar item. These 
 
 The `.deb`, `.rpm`, and `.AppImage` packages include **ProofClick UI** — a tiny GTK 3 control panel where you can toggle watching, preview three sounds, and enable **Start at Login**. Closing the window frees the UI and leaves the headless daemon running quietly in the background.
 
+For the lowest memory use, close the panel after choosing a sound. On KDE and other launchers with desktop actions, right-click the installed ProofClick entry and choose **Start Watching** or **Stop Watching**. These actions control the panel-managed watcher without opening a window. They leave separate command-line and systemd instances alone.
+
+```sh
+proofclick-ui --start-watcher
+proofclick-ui --stop-watcher
+```
+
 ## Build from source (Linux)
 
 You need a Wayland compositor exposing [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1) or `zwlr-data-control-v1` (KDE Plasma, Sway, Hyprland), or an **X11** session (`XFixes`). Wayland sessions without either protocol, including some GNOME sessions, cannot be monitored. Switching distro alone does not guarantee clipboard access.
@@ -119,7 +126,7 @@ make test
 
 Runs `proofclick` against a private Wayland peer ([tests/test.py](tests/test.py)) and verifies offer priority, password-hint skipping, duplicate suppression, cancellation, 500 ms timeout, and bit-exact captured PCM against [assets/snap.wav](assets/snap.wav).
 
-With Xvfb, xauth and the UI development packages installed, run the X11 and panel tests on an isolated display.
+With Xvfb, xauth, dbus-run-session and the UI development packages installed, run the X11 and panel tests on an isolated display.
 
 ```sh
 xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
