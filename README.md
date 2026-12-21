@@ -1,97 +1,135 @@
-<p align="center"><img src="assets/proofclick.svg" width="148" height="148" alt="Pip the woodpecker tapping a clipboard"></p>
+<p align="center">
+  <img src="assets/proofclick.svg" width="112" alt="Pip the woodpecker tapping a clipboard">
+</p>
 <h1 align="center">ProofClick</h1>
-<p align="center"><strong>Hear when your clipboard text changes.</strong></p>
+<p align="center"><strong>A tiny mechanical click when your clipboard text changes.</strong></p>
 <p align="center">
-  <em>No GUI toolkit in the Linux watcher · No keylogger · No history</em>
-</p>
-<p align="center">
-  <a href="https://github.com/KartikeyaKotkar/proofclick/releases/latest">Download</a> ·
-  <a href="assets/demo.mp4">Demo with sound</a> ·
-  <a href="assets/snap.wav">Hear the snap</a> ·
-  <a href="#how-it-works">How it works</a>
+  <a href="#download">Download</a> ·
+  <a href="assets/demo.mp4">9-second demo with sound</a> ·
+  <a href="#how-it-works">Privacy</a> ·
+  <a href="#build-from-source-linux">Build from source</a>
 </p>
 
-Copy `hello`. **Snap.**  
-Copy `hello` again. *Silence.*  
-Copy `world`. **Snap.**
-
-You press `Ctrl+C` in a terminal, a browser, or an IDE and wonder if it actually copied. ProofClick gives you an instant, subtle 45 ms mechanical click when readable clipboard text genuinely changes — so you never have to double-check or paste just to be sure.
+Ever hit Ctrl+C three times just to be sure? ProofClick plays a 45 ms click when the clipboard text changes. Copy the same text again and it stays quiet.
 
 <p align="center">
-  <a href="assets/demo.mp4">
-    <img src="assets/demo.gif" width="720" alt="ProofClick demo: three copies showing snap on change and silence on duplicate">
-  </a>
+  <a href="assets/demo.mp4"><img src="assets/demo.gif" width="800" alt="Copy localhost:3000 and hear a snap. Copy it again and hear silence. Change the port to 8080 and hear another snap."></a>
   <br>
-  <sub>Watch <a href="assets/demo.mp4">demo.mp4</a> for audio, or <a href="assets/snap.wav">hear the 45 ms snap</a> directly.</sub>
+  <sub>The GIF is silent. <a href="assets/demo.mp4">Play the demo with sound</a> or listen to <a href="assets/snap.wav">Snap</a>, <a href="assets/thock.wav">Thock</a> and <a href="assets/pop.wav">Pop</a>.</sub>
 </p>
+
+**What does a click tell you?** ProofClick saw different, readable text on the clipboard. A right-click copy or a change made by another app can trigger it too. Silence can mean the text stayed the same, the copy failed, or ProofClick skipped the content.
 
 > [!IMPORTANT]
-> **Privacy first:** ProofClick never listens to your keyboard, never logs clipboard text, and never writes history to disk. It hashes text in memory with a per-run random key and checks for the markers listed below before requesting text. Unmarked secrets look like ordinary text. Reading an unmarked single-use paste can consume it, including at startup.
+> ProofClick reads clipboard text to compare it in memory. It keeps no clipboard history and never monitors keystrokes. It skips [recognized privacy markers](#how-it-works), but unmarked secrets look like ordinary text. Reading a single-use paste can consume it, even at startup.
 
 ## Download
 
-Get the latest release for your system from the [Releases page](https://github.com/KartikeyaKotkar/proofclick/releases/latest):
+[All releases and checksums](https://github.com/KartikeyaKotkar/proofclick/releases/latest) · [MIT license](LICENSE)
 
-| System / Distribution | Package | Install / Run |
+| System | Download | Get started |
 | --- | --- | --- |
-| **Windows 10/11** | `proofclick-windows-x86_64.exe` | Double-click (tray icon: Mute, Test Snap, Start with Windows, Quit) |
-| **macOS 11+** (Intel & Apple Silicon) | `proofclick-macos-universal.dmg` | Drag `ProofClick` to `Applications` (menu bar: Mute, Test Snap, Quit) |
-| **Debian / Ubuntu / Mint** | `proofclick_*_amd64.deb` | `sudo apt install ./proofclick_*_amd64.deb` |
-| **Fedora** | `proofclick-*.x86_64.rpm` | `sudo dnf install ./proofclick-*.x86_64.rpm` |
-| **Linux AppImage** (x86-64) | `proofclick-linux-x86_64.AppImage` | `chmod +x proofclick-linux-x86_64.AppImage && ./proofclick-linux-x86_64.AppImage` |
-| **Arch / CachyOS** | [packaging/PKGBUILD](packaging/PKGBUILD) | `cd packaging && makepkg -si` |
-| **Portable Linux CLI** (`x86_64` / `arm64`) | `proofclick-linux-x86_64` / `arm64` | `chmod +x proofclick-linux-x86_64 && ./proofclick-linux-x86_64` |
+| Linux x86-64 with settings | [AppImage](https://github.com/KartikeyaKotkar/proofclick/releases/latest/download/proofclick-linux-x86_64.AppImage) | Make it executable and open it. See the commands below. |
+| Debian, Ubuntu, Mint x86-64 | [.deb](https://github.com/KartikeyaKotkar/proofclick/releases/latest) | `sudo apt install ./proofclick_*_amd64.deb` |
+| Fedora x86-64 | [.rpm](https://github.com/KartikeyaKotkar/proofclick/releases/latest) | `sudo dnf install ./proofclick-*.x86_64.rpm` |
+| Arch, CachyOS | [PKGBUILD](packaging/PKGBUILD) | From a clone, run `cd packaging && makepkg -si`. |
+| Linux watcher only | [x86-64](https://github.com/KartikeyaKotkar/proofclick/releases/latest/download/proofclick-linux-x86_64) · [ARM64](https://github.com/KartikeyaKotkar/proofclick/releases/latest/download/proofclick-linux-arm64) | Make the file executable and run it in a terminal. |
+| Windows 10/11 x86-64 | [EXE](https://github.com/KartikeyaKotkar/proofclick/releases/latest/download/proofclick-windows-x86_64.exe) | Open the EXE. The tray menu offers mute, sound test, startup and quit. |
+| macOS 11+ Intel and Apple silicon | [DMG](https://github.com/KartikeyaKotkar/proofclick/releases/latest/download/proofclick-macos-universal.dmg) | Drag ProofClick to Applications. Use the menu bar to mute, test or quit. |
 
-On ARM64, substitute `proofclick-linux-arm64` in the CLI command. Linux downloads use glibc, Wayland client libraries, X11, XFixes and libcanberra with an audio backend. The AppImage and tarball use GLib/GIO, libpng, libxkbcommon and the Wayland cursor library for settings. The optional accessible panel uses GTK 3 and an SVG loader. Run the AppImage with `--cli` to skip the panel. For musl systems or incompatible library versions, build from source.
+Windows and macOS may warn or block launch. The Windows build has no publisher certificate and the Mac app is ad hoc signed without Apple notarization.
 
-Windows uses the native system tray and macOS uses a Cocoa menu bar item. These downloads have no publisher certificate or Apple notarization, so the OS may warn or block launch.
+### Try it on Linux
 
-### Linux UI (`proofclick-ui`)
+**Check your desktop first.** ProofClick needs X11 with XFixes or a Wayland compositor that exposes [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1) or [zwlr-data-control-v1](https://wayland.app/protocols/wlr-data-control-unstable-v1). This includes compatible versions of KDE Plasma, Sway and Hyprland. Some GNOME Wayland sessions expose neither protocol.
 
-Open ProofClick to start the watcher. The Linux panel uses native Wayland or X11 windows. Choose **Snap**, **Thock** or **Pop**, press **Play** to preview it, or enable **Start at login**. Closing the window leaves an enabled watcher running. Use Tab or the arrow keys to move between controls, Space or Enter to activate, and Escape to close.
-
-The compact panel uses a fixed palette and pre-rendered controls at 1× or 2× scale. For screen readers, desktop themes or custom text sizes, close the compact panel and run `proofclick-ui-gtk` (AppImage users can pass `--gtk`). When the desktop accessibility bus reports an active screen reader, ProofClick selects GTK automatically.
-
-For the lowest memory use, close the panel after choosing a sound. On KDE and other launchers with desktop actions, right-click the installed ProofClick entry and choose **Start Watching** or **Stop Watching**. These actions control the panel-managed watcher without opening a window. They leave separate command-line and systemd instances alone.
+From the folder containing the downloaded AppImage, run
 
 ```sh
-proofclick-ui --start-watcher
-proofclick-ui --stop-watcher
+chmod +x proofclick-linux-x86_64.AppImage
+./proofclick-linux-x86_64.AppImage
 ```
+
+Open a text editor. Copy `localhost:3000` twice, then copy `localhost:8080`. With an initially different clipboard, you should hear **snap, silence, snap**. If the sound is quiet, check **Notification Sounds** in your desktop mixer.
+
+<details>
+<summary>Linux runtime dependencies</summary>
+
+The downloads use glibc, the Wayland client library, X11, XFixes and libcanberra with an audio backend. The AppImage and tarball use system GLib/GIO, libpng, libxkbcommon and the Wayland cursor library for settings. The GTK option also uses GTK 3 and an SVG loader. For musl or incompatible library versions, [build from source](#build-from-source-linux).
+
+</details>
+
+### Linux settings
+
+<img align="right" src="assets/settings.png" width="324" alt="ProofClick settings with the watcher on, Snap selected, a Play button and Start at login off">
+
+Opening the panel starts the watcher. Pick **Snap**, **Thock** or **Pop** and press **Play** to hear it. Enable **Start at login** to run the watcher automatically.
+
+Close the window to free the panel's memory. The watcher keeps running until you turn it off. On KDE and other supported launchers, right-click the installed app to **Start Watching** or **Stop Watching** without opening a window.
+
+Use Tab or the arrow keys to move, Space or Enter to activate, and Escape to close.
+
+<br clear="right">
+
+The compact panel draws directly on Wayland and X11 using a fixed palette and 1× or 2× graphics. For desktop themes, custom font sizes or screen readers, close it and open **GTK Settings** with `proofclick-ui-gtk` or pass `--gtk` to the AppImage. ProofClick selects GTK automatically when the desktop accessibility bus reports an active screen reader.
+
+#### How much RAM?
+
+| Linux process | Measured resident memory (RSS) |
+| --- | ---: |
+| Compact panel after preview on virtual KDE Wayland | 8.9 MiB |
+| Compact panel after preview on a private X11 display | 8.3 MiB |
+| Compact panel after preview on Ubuntu CI with Xvfb | 7.2 MiB |
+| Standalone watcher after 19 clicks with PipeWire | 6.5 MiB |
+
+All measurements are from v0.4.0. The watcher runs separately. Each reading includes shared pages. They exclude temporary peaks during redraws and previews. Memory use varies by system, display scale and audio backend.
+
+### Linux commands
+
+Run one command at a time. Press Ctrl+C in the terminal to stop a foreground watcher.
+
+```sh
+proofclick --preview --sound thock    # play once without accessing the clipboard
+proofclick --sound pop                # start a foreground watcher
+proofclick --sound /path/to/click.wav  # use your own sound instead
+```
+
+Pass `--cli` before these options when using the AppImage. Send `SIGUSR1` to a running watcher to toggle mute. To control the panel-managed watcher, use `proofclick-ui --start-watcher` or `proofclick-ui --stop-watcher`. Those commands leave separate terminal and systemd instances alone.
+
+## How it works
+
+ProofClick takes a silent baseline at startup. Each run generates a fresh random key. ProofClick compares a keyed digest of new text with the previous digest, using BLAKE2b on Linux and HMAC-SHA256 on Windows and macOS. It retains the previous digest between comparisons. Clearing the clipboard or copying non-text resets the baseline.
+
+ProofClick checks these markers before requesting text.
+
+| Platform | Markers that suppress a read |
+| --- | --- |
+| Linux | `x-kde-passwordManagerHint`, `application/x-kde-syncselection`, `application/x-kde-onlyReplaceEmpty` |
+| Windows | `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` |
+| macOS | `org.nspasteboard.ConcealedType`, `org.nspasteboard.TransientType`, `org.nspasteboard.AutoGeneratedType` |
+
+On Wayland, selecting text for middle-click paste has no effect. A newer clipboard offer cancels an unfinished read. A payload over 1 MiB, an embedded NUL or a transfer that exceeds 500 ms leaves the previous baseline intact.
 
 ## Build from source (Linux)
 
-You need a Wayland compositor exposing [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1) or `zwlr-data-control-v1` (KDE Plasma, Sway, Hyprland), or an **X11** session (`XFixes`). Wayland sessions without either protocol, including some GNOME sessions, cannot be monitored. Switching distro alone does not guarantee clipboard access.
-
-| Distribution | Packages |
-| --- | --- |
-| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra libx11 libxfixes` *(+ `gtk3 librsvg ttf-dejavu libpng libxkbcommon` for UI)* |
-| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev` *(+ `libgtk-3-dev librsvg2-bin libpng-dev libxkbcommon-dev fonts-dejavu-core` for UI)* |
+| Distribution | Watcher | Additional packages for both panels |
+| --- | --- | --- |
+| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra libx11 libxfixes` | `gtk3 librsvg ttf-dejavu libpng libxkbcommon` |
+| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev` | `libgtk-3-dev librsvg2-bin libpng-dev libxkbcommon-dev fonts-dejavu-core` |
 
 ```sh
 git clone https://github.com/KartikeyaKotkar/proofclick.git
 cd proofclick
-make
-./build/bin/proofclick          # or --sound thock | pop | /path/to/sound.wav
-```
-
-Send `SIGUSR1` (`kill -USR1 $(pidof proofclick)`) to toggle mute at any time.
-
-To build and launch the optional settings panel:
-
-```sh
 make ui
 ./build/bin/proofclick-ui
 ```
 
-To preview a sound without reading the clipboard, run `proofclick --preview --sound pop`.
-
-If [assets/snap.wav](assets/snap.wav) sounds clear in a media player but quiet on copy, check the **Notification Sounds** volume in your desktop audio mixer.
+For the watcher alone, run `make` and then `./build/bin/proofclick`. To install the watcher and settings under `~/.local`, run `make install install-ui`.
 
 <details>
-<summary>Systemd user service, uninstall, or portable Linux build</summary>
+<summary>Systemd, uninstall and portable builds</summary>
 
-Choose either **Start at Login** in the panel or the systemd service to avoid duplicate watchers. To use systemd under `~/.local`:
+Choose either **Start at login** or the systemd user service to avoid duplicate watchers.
 
 ```sh
 make install
@@ -99,7 +137,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now proofclick.service
 ```
 
-Uninstall:
+To uninstall, disable the startup option you enabled. For systemd installations, run
 
 ```sh
 systemctl --user disable --now proofclick.service
@@ -107,30 +145,15 @@ make uninstall
 systemctl --user daemon-reload
 ```
 
-To build the standalone x86-64 or ARM64 binary (with bundled `libsodium.a` and `--license` notices):
-
-```sh
-make portable
-```
+Run `make portable` to build the standalone watcher on x86-64 or ARM64. It needs `libsodium.a` and the libsodium copyright file. Set `SODIUM_NOTICE` if the file is outside `/usr/share/doc/libsodium-dev/copyright`. The binary includes license notices accessible with `--license`.
 
 </details>
 
-## How it works
-
-- **Startup establishes a silent baseline.** Clearing the clipboard or copying non-text resets the baseline to empty.
-- **Zero-history hashing:** ProofClick compares text with a keyed BLAKE2b hash (Linux) or keyed HMAC-SHA256 (Windows/macOS) with a fresh random key per run. It retains only the previous digest between comparisons.
-- **Password-manager aware:** Skips entries marked with KDE's `x-kde-passwordManagerHint` / `application/x-kde-syncselection` / `application/x-kde-onlyReplaceEmpty`, Windows' `ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory`, and macOS's `org.nspasteboard.{Concealed,Transient,AutoGenerated}Type`.
-- **Resilient on Linux Wayland:** Primary selections are ignored, new offers supersede unfinished reads, and transfers with embedded NUL bytes, >1 MiB payloads, or ≥500 ms stalls are discarded without clobbering the previous baseline.
-
 ## Test
 
-```sh
-make test
-```
+`make test` runs the watcher against a [private Wayland peer](tests/test.py) and checks privacy markers, duplicate suppression, cancellation, timeouts and exact audio samples.
 
-Runs `proofclick` against a private Wayland peer ([tests/test.py](tests/test.py)) and verifies offer priority, password-hint skipping, duplicate suppression, cancellation, 500 ms timeout, and bit-exact captured PCM against [assets/snap.wav](assets/snap.wav).
-
-With Xvfb, xauth, dbus-run-session and the UI development packages installed, run the X11 and panel tests on an isolated display.
+With Xvfb, xauth, dbus-run-session and the UI development packages installed, test the X11 watcher, both panels and launcher actions on an isolated display.
 
 ```sh
 xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
@@ -138,4 +161,4 @@ xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
 
 ## License
 
-[MIT](LICENSE) for ProofClick and its original assets. The [protocol XML](protocol/ext-data-control-v1.xml) comes from [wayland-protocols 1.43](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.43/staging/ext-data-control/ext-data-control-v1.xml) and retains its own license. The [xdg-shell protocol](protocol/xdg-shell.xml) comes from wayland-protocols 1.18 via Qt Wayland and includes its MIT license.
+ProofClick and its original assets use the [MIT license](LICENSE). The [ext-data-control](protocol/ext-data-control-v1.xml), [wlr-data-control](protocol/wlr-data-control-unstable-v1.xml) and [xdg-shell](protocol/xdg-shell.xml) protocols retain their own notices.
