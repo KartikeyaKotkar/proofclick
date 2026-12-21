@@ -2,6 +2,8 @@
 #include <canberra.h>
 #include <errno.h>
 #include <signal.h>
+#include <semaphore.h>
+#include <time.h>
 #include <sodium.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -60,6 +62,41 @@ static int open_sound_mem(const unsigned char *data, size_t len)
     return fd;
 }
 
+// A one-shot preview never connects to the clipboard. libcanberra calls
+// the completion hook from its audio thread, potentially before play returns.
+static sem_t finished;
+static int playback_result;
+
+static void complete(ca_context *ctx, uint32_t id, int result, void *data)
+{
+    (void)ctx;
+    (void)id;
+    (void)data;
+    playback_result = result;
+    sem_post(&finished);
+}
+
+static int play_once(void)
+{
+    ca_proplist *props;
+    if (sem_init(&finished, 0, 0) < 0 || ca_proplist_create(&props) < 0)
+        return 1;
+    int rc = ca_proplist_sets(props, CA_PROP_MEDIA_FILENAME, sound);
+    if (rc >= 0)
+        rc = ca_context_play_full(audio, 1, props, complete, NULL);
+    ca_proplist_destroy(props);
+    if (rc < 0)
+        return 1;
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_REALTIME, &deadline) < 0)
+        return 1;
+    deadline.tv_sec += 5;
+    while (sem_timedwait(&finished, &deadline) < 0)
+        if (errno != EINTR)
+            return 1;
+    return playback_result < 0;
+}
+
 int main(int argc, char **argv)
 {
 #ifdef PORTABLE
@@ -70,17 +107,20 @@ int main(int argc, char **argv)
         return fwrite(notices, 1, sizeof notices, stdout) == sizeof notices ? 0 : 1;
     }
 #endif
+    bool preview = false;
     const char *sound_arg = "snap";
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--help")) {
-            puts("Usage: proofclick [--sound snap|thock|pop|PATH]\n"
+            puts("Usage: proofclick [--preview] [--sound snap|thock|pop|PATH]\n"
                  "Play a click when clipboard text changes. Send SIGUSR1 to toggle mute.");
             return 0;
         }
-        if (!strcmp(argv[i], "--sound") && i + 1 < argc) {
+        if (!strcmp(argv[i], "--preview")) {
+            preview = true;
+        } else if (!strcmp(argv[i], "--sound") && i + 1 < argc) {
             sound_arg = argv[++i];
         } else {
-            fputs("Usage: proofclick [--sound snap|thock|pop|PATH] [--help]\n", stderr);
+            fputs("Usage: proofclick [--preview] [--sound snap|thock|pop|PATH] [--help]\n", stderr);
             return 2;
         }
     }
@@ -126,7 +166,7 @@ int main(int argc, char **argv)
     }
     ca_context_change_props(audio, CA_PROP_APPLICATION_NAME, "ProofClick", NULL);
 
-    int status = watch_wayland_clipboard();
+    int status = preview ? play_once() : watch_wayland_clipboard();
     if (status == -2)
         status = watch_x11_clipboard();
 

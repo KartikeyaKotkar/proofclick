@@ -144,6 +144,9 @@ def session(supported=True, manager_name=MANAGER, extra_args=()):
 def test():
     if not __debug__:
         raise RuntimeError("Tests require Python assertions")
+    # A standalone preview must work without a clipboard or display server.
+    capture = {"CANBERRA_DRIVER": "alsa", "ALSA_CONFIG_PATH": "tests/alsa.conf"}
+    assert subprocess.check_output([sys.argv[1], "--preview"], env=capture, timeout=6) == SNAP
     with session(False):
         pass
     with session() as cb:
