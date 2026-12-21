@@ -44,7 +44,7 @@ Get the latest release for your system from the [Releases page](https://github.c
 
 ### Linux UI (`proofclick-ui`)
 
-The `.deb`, `.rpm`, and `.AppImage` packages include **ProofClick UI** — a tiny GTK4 control panel where you can toggle watching, test the snap against your Plasma notification volume, and enable **Start at Login**. Closing the window frees the UI and leaves the **~3.4 MB** headless daemon running quietly in the background.
+The `.deb`, `.rpm`, and `.AppImage` packages include **ProofClick UI** — a tiny GTK 3 control panel where you can toggle watching, preview three sounds, and enable **Start at Login**. Closing the window frees the UI and leaves the **~3.4 MB** headless daemon running quietly in the background.
 
 ## Build from source (Linux)
 
@@ -52,8 +52,8 @@ You need a Wayland compositor exposing [ext-data-control-v1](https://wayland.app
 
 | Distribution | Packages |
 | --- | --- |
-| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra libx11 libxfixes` *(+ `gtk4` for UI)* |
-| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev` *(+ `libgtk-4-dev` for UI)* |
+| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra libx11 libxfixes` *(+ `gtk3` for UI)* |
+| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev` *(+ `libgtk-3-dev` for UI)* |
 
 ```sh
 git clone https://github.com/KartikeyaKotkar/proofclick.git
@@ -64,7 +64,7 @@ make
 
 Send `SIGUSR1` (`kill -USR1 $(pidof proofclick)`) to toggle mute at any time.
 
-To build and launch the optional GTK4 UI:
+To build and launch the optional GTK 3 UI:
 
 ```sh
 make ui

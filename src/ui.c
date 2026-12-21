@@ -35,6 +35,7 @@ typedef struct {
     GtkWidget *autostart_switch;
     GtkWidget *sound_dropdown;
     GPid daemon_pid;
+    guint child_watch;
     bool updating_ui;
     int sound_idx;
     ca_context *audio;
@@ -175,6 +176,8 @@ static char *find_daemon_binary(void)
 
 static void set_status_text(AppState *st, bool active, const char *detail)
 {
+    if (!st->status_label)
+        return;
     if (active) {
         gtk_label_set_markup(GTK_LABEL(st->status_label),
                              "<span weight='bold' foreground='#2ec27e'>● Watching clipboard</span>");
@@ -193,6 +196,10 @@ static void set_status_text(AppState *st, bool active, const char *detail)
 static void stop_daemon(AppState *st)
 {
     if (st->daemon_pid > 0) {
+        if (st->child_watch) {
+            g_source_remove(st->child_watch);
+            st->child_watch = 0;
+        }
         kill((pid_t)st->daemon_pid, SIGTERM);
         while (waitpid((pid_t)st->daemon_pid, NULL, 0) < 0 && errno == EINTR)
             ;
@@ -211,13 +218,15 @@ static void on_daemon_exit(GPid pid, gint wait_status, gpointer user_data)
     }
     g_spawn_close_pid(pid);
     st->daemon_pid = 0;
+    st->child_watch = 0;
+    remove_pidfile();
 
     st->updating_ui = true;
     gtk_switch_set_active(GTK_SWITCH(st->toggle_switch), FALSE);
     st->updating_ui = false;
 
     if (WIFEXITED(wait_status) && WEXITSTATUS(wait_status) != 0)
-        set_status_text(st, false, "Wayland ext-data-control-v1 unavailable");
+        set_status_text(st, false, "Watcher stopped. Check clipboard access.");
     else
         set_status_text(st, false, NULL);
 }
@@ -245,7 +254,8 @@ static bool start_daemon(AppState *st)
     g_free(bin);
 
     if (!ok) {
-        set_status_text(st, false, err ? err->message : "Failed to start proofclick");
+        g_printerr("proofclick-ui: %s\n", err->message);
+        set_status_text(st, false, "Failed to start ProofClick");
         if (err)
             g_error_free(err);
         return false;
@@ -253,7 +263,7 @@ static bool start_daemon(AppState *st)
 
     st->daemon_pid = pid;
     write_pidfile(pid);
-    g_child_watch_add(pid, on_daemon_exit, st);
+    st->child_watch = g_child_watch_add(pid, on_daemon_exit, st);
     set_status_text(st, true, NULL);
     return true;
 }
@@ -280,39 +290,67 @@ static gboolean on_toggle_changed(GtkSwitch *sw, gboolean active, gpointer user_
 
 static gboolean on_autostart_changed(GtkSwitch *sw, gboolean active, gpointer user_data)
 {
-    (void)sw;
-    AppState *st = user_data;
-    char *path = autostart_path();
-    if (active) {
-        char *dir = g_path_get_dirname(path);
-        g_mkdir_with_parents(dir, 0755);
-        g_free(dir);
-
-        char *bin = find_daemon_binary();
-        char *content = g_strdup_printf(
-            "[Desktop Entry]\n"
-            "Type=Application\n"
-            "Name=ProofClick\n"
-            "Comment=Hear when your clipboard text changes\n"
-            "Exec=%s --sound %s\n"
-            "Icon=proofclick\n"
-            "Terminal=false\n"
-            "Categories=Utility;Audio;\n",
-            bin, SOUND_NAMES[st->sound_idx]);
-        g_file_set_contents(path, content, -1, NULL);
-        g_free(content);
-        g_free(bin);
+    (void)user_data;
+    g_autofree char *path = autostart_path();
+    if (!active) {
+        if (unlink(path) == 0 || errno == ENOENT)
+            return FALSE;
+        perror("proofclick-ui: remove autostart");
     } else {
-        unlink(path);
+        g_autofree char *dir = g_path_get_dirname(path);
+        // AppImage mount paths expire when the application exits.
+        const char *image = g_getenv("APPIMAGE");
+        g_autofree char *exe = g_file_read_link("/proc/self/exe", NULL);
+        const char *binary = image && g_path_is_absolute(image) ? image : exe;
+        if (binary && !strpbrk(binary, "\r\n") && g_mkdir_with_parents(dir, 0755) == 0) {
+            g_autoptr(GString) command = g_string_new("\"");
+            for (const char *c = binary; *c; c++) {
+                if (strchr("\"$`\\", *c))
+                    g_string_append_c(command, '\\');
+                if (*c == '%')
+                    g_string_append_c(command, '%');
+                g_string_append_c(command, *c);
+            }
+            g_string_append(command, "\" --start-watcher");
+            g_autoptr(GKeyFile) entry = g_key_file_new();
+            g_key_file_set_string(entry, "Desktop Entry", "Type", "Application");
+            g_key_file_set_string(entry, "Desktop Entry", "Name", "ProofClick");
+            g_key_file_set_string(entry, "Desktop Entry", "Exec", command->str);
+            g_autoptr(GError) error = NULL;
+            if (g_key_file_save_to_file(entry, path, &error))
+                return FALSE;
+            g_printerr("proofclick-ui: %s\n", error->message);
+        }
     }
-    g_free(path);
-    return FALSE;
+    gtk_switch_set_state(sw, !active);
+    return TRUE;
+}
+
+static void init_preview(AppState *st)
+{
+    const unsigned char *wavs[3] = {snap_wav, thock_wav, pop_wav};
+    const size_t wav_lens[3] = {sizeof(snap_wav), sizeof(thock_wav), sizeof(pop_wav)};
+    for (int i = 0; i < 3; i++) {
+        if (st->sound_fds[i] >= 0)
+            continue;
+        st->sound_fds[i] = open_memfd_file("proofclick.wav", wavs[i], wav_lens[i]);
+        if (st->sound_fds[i] >= 0)
+            snprintf(st->sound_paths[i], sizeof(st->sound_paths[i]), "/proc/self/fd/%d",
+                     st->sound_fds[i]);
+    }
+
+    if (ca_context_create(&st->audio) == 0)
+        ca_context_change_props(st->audio, CA_PROP_APPLICATION_NAME, "ProofClick", NULL);
+    else
+        st->audio = NULL;
 }
 
 static void on_test_snap(GtkButton *btn, gpointer user_data)
 {
     (void)btn;
     AppState *st = user_data;
+    if (!st->audio)
+        init_preview(st);
     int idx = st->sound_idx;
     if (!st->audio || st->sound_fds[idx] < 0)
         return;
@@ -321,23 +359,20 @@ static void on_test_snap(GtkButton *btn, gpointer user_data)
         fprintf(stderr, "proofclick-ui: playback failed: %s\n", ca_strerror(rc));
 }
 
-static void on_sound_changed(GObject *obj, GParamSpec *pspec, gpointer user_data)
+static void on_sound_changed(GtkComboBox *combo, gpointer user_data)
 {
-    (void)pspec;
     AppState *st = user_data;
     if (st->updating_ui)
         return;
-    guint sel = gtk_drop_down_get_selected(GTK_DROP_DOWN(obj));
-    if (sel >= 3)
+    int sel = gtk_combo_box_get_active(combo);
+    if (sel < 0 || sel >= 3)
         return;
-    st->sound_idx = (int)sel;
+    st->sound_idx = sel;
     save_sound(st->sound_idx);
     if (gtk_switch_get_active(GTK_SWITCH(st->toggle_switch))) {
         stop_daemon(st);
         start_daemon(st);
     }
-    if (gtk_switch_get_active(GTK_SWITCH(st->autostart_switch)))
-        on_autostart_changed(GTK_SWITCH(st->autostart_switch), TRUE, st);
 }
 
 static GtkWidget *make_row(const char *title, const char *subtitle, GtkWidget *control)
@@ -353,19 +388,22 @@ static GtkWidget *make_row(const char *title, const char *subtitle, GtkWidget *c
 
     GtkWidget *t = gtk_label_new(title);
     gtk_widget_set_halign(t, GTK_ALIGN_START);
-    gtk_widget_add_css_class(t, "heading");
+    char *markup = g_markup_printf_escaped("<b>%s</b>", title);
+    gtk_label_set_markup(GTK_LABEL(t), markup);
+    g_free(markup);
+    gtk_label_set_mnemonic_widget(GTK_LABEL(t), control);
+    atk_object_set_name(gtk_widget_get_accessible(control), title);
 
     GtkWidget *s = gtk_label_new(subtitle);
     gtk_widget_set_halign(s, GTK_ALIGN_START);
-    gtk_widget_add_css_class(s, "dim-label");
-    gtk_widget_add_css_class(s, "caption");
+    gtk_style_context_add_class(gtk_widget_get_style_context(s), GTK_STYLE_CLASS_DIM_LABEL);
 
-    gtk_box_append(GTK_BOX(labels), t);
-    gtk_box_append(GTK_BOX(labels), s);
-    gtk_box_append(GTK_BOX(row), labels);
+    gtk_container_add(GTK_CONTAINER(labels), t);
+    gtk_container_add(GTK_CONTAINER(labels), s);
+    gtk_container_add(GTK_CONTAINER(row), labels);
 
     gtk_widget_set_valign(control, GTK_ALIGN_CENTER);
-    gtk_box_append(GTK_BOX(row), control);
+    gtk_container_add(GTK_CONTAINER(row), control);
     return row;
 }
 
@@ -402,73 +440,70 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     g_bytes_unref(svg_bytes);
 
     if (pix) {
-        GdkTexture *tex = gdk_texture_new_for_pixbuf(pix);
-        GtkWidget *img = gtk_picture_new_for_paintable(GDK_PAINTABLE(tex));
-        gtk_picture_set_can_shrink(GTK_PICTURE(img), TRUE);
-        gtk_picture_set_content_fit(GTK_PICTURE(img), GTK_CONTENT_FIT_CONTAIN);
-        gtk_widget_set_size_request(img, 96, 96);
-        gtk_widget_set_halign(img, GTK_ALIGN_CENTER);
-        gtk_box_append(GTK_BOX(header), img);
-        g_object_unref(tex);
+        cairo_surface_t *surface = gdk_cairo_surface_create_from_pixbuf(pix, 3, NULL);
+        GtkWidget *img = gtk_image_new_from_surface(surface);
+        gtk_container_add(GTK_CONTAINER(header), img);
+        cairo_surface_destroy(surface);
         g_object_unref(pix);
     }
 
     GtkWidget *title = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(title), "<span size='x-large' weight='bold'>ProofClick</span>");
-    gtk_box_append(GTK_BOX(header), title);
+    gtk_container_add(GTK_CONTAINER(header), title);
 
     GtkWidget *sub = gtk_label_new("Hear when your clipboard text changes");
-    gtk_widget_add_css_class(sub, "dim-label");
-    gtk_box_append(GTK_BOX(header), sub);
+    gtk_style_context_add_class(gtk_widget_get_style_context(sub), GTK_STYLE_CLASS_DIM_LABEL);
+    gtk_container_add(GTK_CONTAINER(header), sub);
 
     st->status_label = gtk_label_new(NULL);
-    gtk_box_append(GTK_BOX(header), st->status_label);
-    gtk_box_append(GTK_BOX(root), header);
+    gtk_container_add(GTK_CONTAINER(header), st->status_label);
+    gtk_container_add(GTK_CONTAINER(root), header);
 
     // Card frame with controls
     GtkWidget *card = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(card), GTK_SELECTION_NONE);
-    gtk_widget_add_css_class(card, "boxed-list");
 
     st->toggle_switch = gtk_switch_new();
     g_signal_connect(st->toggle_switch, "state-set", G_CALLBACK(on_toggle_changed), st);
-    gtk_list_box_append(GTK_LIST_BOX(card),
-                        make_row("Clipboard Snap", "Play 45 ms click on text change", st->toggle_switch));
+    gtk_container_add(GTK_CONTAINER(card),
+                        make_row("Clipboard Snap", "Click when clipboard text changes", st->toggle_switch));
 
-    st->sound_dropdown = gtk_drop_down_new_from_strings(SOUND_LABELS);
-    gtk_drop_down_set_selected(GTK_DROP_DOWN(st->sound_dropdown), (guint)st->sound_idx);
-    g_signal_connect(st->sound_dropdown, "notify::selected", G_CALLBACK(on_sound_changed), st);
-    gtk_list_box_append(GTK_LIST_BOX(card),
-                        make_row("Click Sound", "Choose embedded 45 ms preset", st->sound_dropdown));
+    st->sound_dropdown = gtk_combo_box_text_new();
+    for (guint i = 0; i < G_N_ELEMENTS(SOUND_LABELS); i++)
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(st->sound_dropdown), SOUND_LABELS[i]);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(st->sound_dropdown), st->sound_idx);
+    g_signal_connect(st->sound_dropdown, "changed", G_CALLBACK(on_sound_changed), st);
+    gtk_container_add(GTK_CONTAINER(card),
+                        make_row("Click Sound", "Choose a preset", st->sound_dropdown));
 
     GtkWidget *test_btn = gtk_button_new_with_label("Play");
     g_signal_connect(test_btn, "clicked", G_CALLBACK(on_test_snap), st);
-    gtk_list_box_append(GTK_LIST_BOX(card),
-                        make_row("Test Sound", "Check notification volume in Plasma", test_btn));
+    gtk_container_add(GTK_CONTAINER(card),
+                        make_row("Test Sound", "Check notification volume", test_btn));
 
     st->autostart_switch = gtk_switch_new();
     gtk_switch_set_active(GTK_SWITCH(st->autostart_switch), is_autostart_enabled());
     g_signal_connect(st->autostart_switch, "state-set", G_CALLBACK(on_autostart_changed), st);
-    gtk_list_box_append(GTK_LIST_BOX(card),
+    gtk_container_add(GTK_CONTAINER(card),
                         make_row("Start at Login", "Auto-start background watcher", st->autostart_switch));
 
-    gtk_box_append(GTK_BOX(root), card);
+    gtk_container_add(GTK_CONTAINER(root), card);
 
     GtkWidget *footer = gtk_label_new(
-        "Closing this window keeps the 3 MB watcher running in the background when enabled.");
-    gtk_label_set_wrap(GTK_LABEL(footer), TRUE);
+        "Close this window to leave the watcher running.");
+    gtk_label_set_line_wrap(GTK_LABEL(footer), TRUE);
     gtk_label_set_justify(GTK_LABEL(footer), GTK_JUSTIFY_CENTER);
-    gtk_widget_add_css_class(footer, "dim-label");
-    gtk_widget_add_css_class(footer, "caption");
-    gtk_box_append(GTK_BOX(root), footer);
+    gtk_style_context_add_class(gtk_widget_get_style_context(footer), GTK_STYLE_CLASS_DIM_LABEL);
+    gtk_container_add(GTK_CONTAINER(root), footer);
 
-    gtk_window_set_child(GTK_WINDOW(win), root);
+    gtk_container_add(GTK_CONTAINER(win), root);
 
     st->updating_ui = true;
     bool started = start_daemon(st);
     gtk_switch_set_active(GTK_SWITCH(st->toggle_switch), started);
     st->updating_ui = false;
 
+    gtk_widget_show_all(win);
     gtk_window_present(GTK_WINDOW(win));
 }
 
@@ -476,23 +511,11 @@ int main(int argc, char **argv)
 {
     AppState st = {.sound_fds = {-1, -1, -1}};
     st.sound_idx = load_saved_sound();
-
-    const unsigned char *wavs[3] = {snap_wav, thock_wav, pop_wav};
-    const size_t wav_lens[3] = {sizeof(snap_wav), sizeof(thock_wav), sizeof(pop_wav)};
-    for (int i = 0; i < 3; i++) {
-        st.sound_fds[i] = open_memfd_file("proofclick.wav", wavs[i], wav_lens[i]);
-        if (st.sound_fds[i] >= 0)
-            snprintf(st.sound_paths[i], sizeof(st.sound_paths[i]), "/proc/self/fd/%d",
-                     st.sound_fds[i]);
-    }
-
-    if (ca_context_create(&st.audio) == 0)
-        ca_context_change_props(st.audio, CA_PROP_APPLICATION_NAME, "ProofClick", NULL);
-    else
-        st.audio = NULL;
+    if (argc == 2 && !strcmp(argv[1], "--start-watcher"))
+        return start_daemon(&st) ? 0 : 1;
 
     GtkApplication *app = gtk_application_new("io.github.kartikeyakotkar.proofclick",
-                                              G_APPLICATION_DEFAULT_FLAGS);
+                                              (GApplicationFlags)0);
     g_signal_connect(app, "activate", G_CALLBACK(on_activate), &st);
     int status = g_application_run(G_APPLICATION(app), argc, argv);
     g_object_unref(app);

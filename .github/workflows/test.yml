@@ -19,9 +19,11 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev python3
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev libgtk-3-dev librsvg2-common xvfb xauth python3
       - name: Test clipboard events and captured audio
-        run: make test
+        run: |
+          make test
+          xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
       - name: Test the installed layout
         run: |
           make install PREFIX="$RUNNER_TEMP/ProofClick"

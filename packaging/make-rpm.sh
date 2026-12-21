@@ -21,14 +21,14 @@ cat > "$TOPDIR/SPECS/proofclick.spec" <<EOF
 Name:           proofclick
 Version:        $RPM_VERSION
 Release:        $RPM_RELEASE%{?dist}
-Summary:        Hear when your Wayland clipboard text changes
+Summary:        Hear when your clipboard text changes
 License:        MIT
 URL:            https://github.com/KartikeyaKotkar/proofclick
-Requires:       wayland-libs-client, libsodium, libcanberra, libX11, libXfixes, gtk4
+Requires:       wayland-libs-client, libsodium, libcanberra, libX11, libXfixes, gtk3
 
 %description
 ProofClick plays a 45 ms mechanical snap when readable clipboard text
-changes on Wayland compositors supporting ext-data-control-v1.
+changes on X11 or Wayland compositors with a data control protocol.
 
 %install
 cp -a "$STAGE"/* %{buildroot}/

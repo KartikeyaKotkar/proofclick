@@ -58,7 +58,7 @@ $(BIN):
 
 $(UI_BIN): src/ui.c build/snap.inc build/thock.inc build/pop.inc build/logo.inc
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Wpedantic -D_GNU_SOURCE -Ibuild $(OPT_FLAGS) $(CFLAGS) src/ui.c $(OPT_LDFLAGS) $(LDFLAGS) $(shell pkg-config --cflags --libs gtk4 libcanberra) -o $@
+	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Wpedantic -D_GNU_SOURCE -Ibuild $(OPT_FLAGS) $(CFLAGS) src/ui.c $(OPT_LDFLAGS) $(LDFLAGS) $(shell pkg-config --cflags --libs gtk+-3.0 libcanberra) -o $@
 
 $(PORTABLE): build/notices.inc
 	@test "$$(uname -m)" = x86_64
@@ -92,3 +92,14 @@ uninstall:
 
 clean:
 	rm -rf build
+
+.PHONY: test-desktop
+test-desktop: all ui build/test-owner build/bin/test-ui
+	python3 tests/desktop.py
+
+build/test-owner: tests/x11.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -Wall -Wextra $< -lX11 -o $@
+
+build/bin/test-ui: tests/ui.c $(UI_BIN)
+	$(CC) $(CFLAGS) -Wall -Wextra -D_GNU_SOURCE -Ibuild $< $(shell pkg-config --cflags --libs gtk+-3.0 libcanberra) -o $@

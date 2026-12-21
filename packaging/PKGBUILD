@@ -1,14 +1,14 @@
 # Maintainer: Kartikeya Kotkar <https://github.com/KartikeyaKotkar>
 pkgname=proofclick
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Play a subtle mechanical snap when clipboard text changes"
 arch=('x86_64' 'aarch64')
 url="https://github.com/KartikeyaKotkar/proofclick"
 license=('MIT')
 depends=('wayland' 'libsodium' 'libcanberra' 'libx11' 'libxfixes')
-optdepends=('gtk4: graphical control panel (proofclick-ui)')
-makedepends=('gcc' 'make' 'pkgconf' 'wayland-protocols' 'gtk4')
+optdepends=('gtk3: graphical control panel (proofclick-ui)')
+makedepends=('gcc' 'make' 'pkgconf' 'wayland-protocols' 'gtk3')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
