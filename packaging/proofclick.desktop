@@ -7,5 +7,5 @@ Exec=proofclick-ui
 Icon=proofclick
 Terminal=false
 Categories=Utility;Audio;
-Keywords=clipboard;sound;click;wayland;kde;
+Keywords=clipboard;sound;click;wayland;x11;kde;
 StartupWMClass=io.github.kartikeyakotkar.proofclick

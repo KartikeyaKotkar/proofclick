@@ -4,112 +4,157 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/Xfixes.h>
-#include <errno.h>
-#include <poll.h>
 #include <sodium.h>
-#include <stdbool.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
-static bool read_selection_text(Display *dpy, Window win, Atom prop, struct text *text)
+struct selection {
+    Display *display;
+    Window requestor, owner;
+    Atom clipboard, targets, property, incr, requested;
+    Atom formats[3], skip[3];
+    Time timestamp;
+    bool incremental;
+    struct text text;
+};
+
+static void cancel(struct selection *s)
 {
-    Atom actual_type = None;
-    int actual_format = 0;
-    unsigned long nitems = 0, bytes_after = 0;
+    if (s->requestor)
+        XDestroyWindow(s->display, s->requestor);
+    s->requestor = None;
+    s->incremental = false;
+    text_cancel(&s->text);
+}
+
+static void request(struct selection *s, Atom target)
+{
+    s->requested = target;
+    XConvertSelection(s->display, s->clipboard, target, s->property,
+                      s->requestor, s->timestamp);
+}
+
+static void begin(struct selection *s, Window owner, Time timestamp)
+{
+    cancel(s);
+    if (!owner) {
+        text_clear(&s->text);
+        return;
+    }
+    // A fresh window isolates late replies and INCR chunks from older owners.
+    s->owner = owner;
+    s->timestamp = timestamp;
+    s->requestor = XCreateSimpleWindow(s->display, DefaultRootWindow(s->display),
+                                       0, 0, 1, 1, 0, 0, 0);
+    XSelectInput(s->display, s->requestor, PropertyChangeMask);
+    request(s, s->targets);
+}
+
+static void choose_format(struct selection *s, const Atom *targets, unsigned long count)
+{
+    int best = 3;
+    for (unsigned long i = 0; i < count; i++) {
+        for (int j = 0; j < 3; j++) {
+            if (targets[i] == s->skip[j]) {
+                cancel(s);
+                return;
+            }
+            if (targets[i] == s->formats[j] && j < best)
+                best = j;
+        }
+    }
+    if (best == 3) {
+        text_clear(&s->text);
+        cancel(s);
+    } else if (XGetSelectionOwner(s->display, s->clipboard) != s->owner) {
+        cancel(s);
+    } else {
+        text_begin(&s->text);
+        request(s, s->formats[best]);
+    }
+}
+
+static void receive(struct selection *s)
+{
+    Atom type;
+    int format;
+    unsigned long count, remaining;
     unsigned char *data = NULL;
-
-    if (XGetWindowProperty(dpy, win, prop, 0, 1024 * 256, True, AnyPropertyType,
-                           &actual_type, &actual_format, &nitems, &bytes_after,
-                           &data) != Success) {
-        return false;
-    }
-
-    bool snap = false;
-    Atom incr = XInternAtom(dpy, "INCR", False);
-    if (actual_type != None && actual_type != incr && actual_format == 8 &&
-        bytes_after == 0 && data && nitems > 0) {
-        text_begin(text);
-        if (text_append(text, data, (size_t)nitems))
-            snap = text_finish(text);
+    // Deleting the property acknowledges each chunk to an INCR sender.
+    int rc = XGetWindowProperty(s->display, s->requestor, s->property, 0, 262144,
+                                True, AnyPropertyType, &type, &format, &count,
+                                &remaining, &data);
+    if (rc != Success || remaining) {
+        cancel(s);
+    } else if (s->requested == s->targets) {
+        if (type == XA_ATOM && format == 32)
+            choose_format(s, (Atom *)data, count);
         else
-            text_cancel(text);
-    } else if (actual_type == None) {
-        text_clear(text);
+            cancel(s);
+    } else if (!s->incremental && type == s->incr && format == 32) {
+        s->incremental = true;
+    } else if (type != s->requested || format != 8 ||
+               (count && !text_append(&s->text, data, count))) {
+        cancel(s);
+    } else if (!s->incremental || !count) {
+        if (text_finish(&s->text))
+            play_snap();
+        cancel(s);
     }
-
     if (data) {
-        sodium_memzero(data, (size_t)nitems);
+        sodium_memzero(data, count * (format == 32 ? sizeof(long) : format / 8u));
         XFree(data);
     }
-    return snap;
 }
 
 int watch_x11_clipboard(void)
 {
-    Display *dpy = XOpenDisplay(NULL);
-    if (!dpy) {
+    Display *d = XOpenDisplay(NULL);
+    if (!d) {
         fputs("proofclick: cannot connect to Wayland or X11 display.\n", stderr);
         return 1;
     }
-
-    int xfixes_event = 0, xfixes_err = 0;
-    if (!XFixesQueryExtension(dpy, &xfixes_event, &xfixes_err)) {
+    int base, error;
+    if (!XFixesQueryExtension(d, &base, &error)) {
         fputs("proofclick: XFixes extension unavailable.\n", stderr);
-        XCloseDisplay(dpy);
+        XCloseDisplay(d);
         return 1;
     }
-
-    Atom clipboard = XInternAtom(dpy, "CLIPBOARD", False);
-    Atom utf8 = XInternAtom(dpy, "UTF8_STRING", False);
-    Atom prop = XInternAtom(dpy, "PROOFCLICK_SEL", False);
-    Window win = XCreateSimpleWindow(dpy, DefaultRootWindow(dpy), 0, 0, 1, 1, 0, 0, 0);
-
-    XFixesSelectSelectionInput(dpy, win, clipboard, XFixesSetSelectionOwnerNotifyMask);
-
-    struct text text;
-    text_init(&text);
-
-    // Establish silent baseline from current X11 clipboard.
-    XConvertSelection(dpy, clipboard, utf8, prop, win, CurrentTime);
-    XFlush(dpy);
-
-    int xfd = ConnectionNumber(dpy);
+    struct selection s = {
+        .display = d,
+        .clipboard = XInternAtom(d, "CLIPBOARD", False),
+        .targets = XInternAtom(d, "TARGETS", False),
+        .property = XInternAtom(d, "PROOFCLICK_SEL", False),
+        .incr = XInternAtom(d, "INCR", False),
+        .formats = {XInternAtom(d, "UTF8_STRING", False),
+                    XInternAtom(d, "text/plain;charset=utf-8", False),
+                    XInternAtom(d, "text/plain", False)},
+        .skip = {XInternAtom(d, "x-kde-passwordManagerHint", False),
+                 XInternAtom(d, "application/x-kde-syncselection", False),
+                 XInternAtom(d, "application/x-kde-onlyReplaceEmpty", False)},
+    };
+    text_init(&s.text);
+    XFixesSelectSelectionInput(d, DefaultRootWindow(d), s.clipboard,
+                               XFixesSetSelectionOwnerNotifyMask);
+    begin(&s, XGetSelectionOwner(d, s.clipboard), CurrentTime);
     for (;;) {
-        while (XPending(dpy) > 0) {
-            XEvent ev;
-            XNextEvent(dpy, &ev);
-            if (ev.type == xfixes_event + XFixesSelectionNotify) {
-                XFixesSelectionNotifyEvent *sev = (XFixesSelectionNotifyEvent *)&ev;
-                if (sev->selection == clipboard) {
-                    if (sev->owner == None) {
-                        text_clear(&text);
-                    } else {
-                        XConvertSelection(dpy, clipboard, utf8, prop, win, CurrentTime);
-                        XFlush(dpy);
-                    }
-                }
-            } else if (ev.type == SelectionNotify) {
-                if (ev.xselection.property == None) {
-                    text_clear(&text);
-                } else if (read_selection_text(dpy, win, prop, &text)) {
-                    play_snap();
-                }
-            }
+        XEvent ev;
+        XNextEvent(d, &ev);
+        if (ev.type == base + XFixesSelectionNotify) {
+            XFixesSelectionNotifyEvent *change = (XFixesSelectionNotifyEvent *)&ev;
+            if (change->selection == s.clipboard)
+                begin(&s, change->owner, change->selection_timestamp);
+        } else if (ev.type == SelectionNotify && s.requestor &&
+                   ev.xselection.requestor == s.requestor &&
+                   ev.xselection.selection == s.clipboard &&
+                   ev.xselection.target == s.requested) {
+            if (ev.xselection.property == s.property)
+                receive(&s);
+            else
+                cancel(&s);
+        } else if (ev.type == PropertyNotify && s.incremental &&
+                   ev.xproperty.window == s.requestor && ev.xproperty.atom == s.property &&
+                   ev.xproperty.state == PropertyNewValue) {
+            receive(&s);
         }
-
-        struct pollfd pfd = {.fd = xfd, .events = POLLIN};
-        if (poll(&pfd, 1, -1) < 0) {
-            if (errno == EINTR)
-                continue;
-            break;
-        }
-        if (pfd.revents & (POLLERR | POLLHUP))
-            break;
     }
-
-    sodium_memzero(&text, sizeof text);
-    XDestroyWindow(dpy, win);
-    XCloseDisplay(dpy);
-    return 0;
 }
