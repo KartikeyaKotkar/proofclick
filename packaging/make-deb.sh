@@ -10,7 +10,7 @@ STAGE="build/deb-root"
 OUT="build/proofclick_${DEB_VERSION}_${ARCH}.deb"
 
 rm -rf "$STAGE"
-make install install-ui DESTDIR="$PWD/$STAGE" PREFIX=/usr
+make install-portable install-ui DESTDIR="$PWD/$STAGE" PREFIX=/usr
 
 mkdir -p "$STAGE/DEBIAN"
 cat > "$STAGE/DEBIAN/control" <<EOF
@@ -20,8 +20,7 @@ Section: utils
 Priority: optional
 Architecture: $ARCH
 Maintainer: Kartikeya Kotkar <https://github.com/KartikeyaKotkar/proofclick>
-Depends: libwayland-client0, libsodium23 | libsodium26, libcanberra0, libcanberra-pulse | libcanberra-gstreamer, libx11-6, libxfixes3
-Recommends: libgtk-3-0t64 | libgtk-3-0, librsvg2-common
+Depends: libwayland-client0, libcanberra0, libcanberra-pulse | libcanberra-gstreamer, libx11-6, libxfixes3, libgtk-3-0t64 | libgtk-3-0, librsvg2-common
 Description: Hear when your clipboard text changes
  ProofClick plays a 45 ms mechanical snap when readable clipboard text
  changes on X11 or Wayland compositors with a data control protocol.

@@ -26,11 +26,10 @@ jobs:
       - name: Determine version
         id: ver
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] || exit 1
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ inputs.version || github.ref_name }}
 
       - name: Install build and packaging dependencies
         run: |
@@ -46,6 +45,7 @@ jobs:
           xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
           strip build/bin/proofclick-ui
           make portable
+          python3 tests/test.py build/proofclick-linux-x86_64
 
       - name: Build .deb and .rpm packages
         run: |
@@ -64,7 +64,7 @@ jobs:
           VER="${{ steps.ver.outputs.tag }}"
           VER="${VER#v}"
           mkdir -p build/tar-stage
-          make install install-ui DESTDIR="$PWD/build/tar-stage" PREFIX=""
+          make install-portable install-ui DESTDIR="$PWD/build/tar-stage" PREFIX=""
           tar -C build/tar-stage -czf "build/proofclick-${VER}-linux-x86_64.tar.gz" .
 
       - name: Upload x86_64 release artifacts
@@ -98,10 +98,10 @@ jobs:
         run: |
           make test
           xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
-          make clean
-          make CFLAGS="-O2 -s"
-          cp build/bin/proofclick build/proofclick-linux-arm64
-          (cd build && sha256sum proofclick-linux-arm64 > proofclick-linux-arm64.sha256)
+          make portable
+          (cd build && sha256sum -c proofclick-linux-arm64.sha256)
+          build/proofclick-linux-arm64 --license | grep 'Frank Denis'
+          python3 tests/test.py build/proofclick-linux-arm64
 
       - name: Upload arm64 release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -150,10 +150,12 @@ jobs:
           persist-credentials: false
 
       - name: Build universal macOS app and DMG
+        env:
+          TAG: ${{ inputs.version || github.ref_name }}
         run: |
           mkdir -p build/ProofClick.app/Contents/MacOS build/ProofClick.app/Contents/Resources
           od -An -v -tu1 assets/snap.wav | sed -E 's/([0-9]+)/\1,/g' > build/snap.inc
-          clang -ObjC -fobjc-arc -O2 -Wall -Wextra -arch x86_64 -arch arm64 -Ibuild \
+          clang -ObjC -fobjc-arc -mmacos-version-min=11.0 -O2 -Wall -Wextra -arch x86_64 -arch arm64 -Ibuild \
             src/macos.m -framework Cocoa -framework Security \
             -o build/ProofClick.app/Contents/MacOS/ProofClick
           strip build/ProofClick.app/Contents/MacOS/ProofClick
@@ -173,6 +175,10 @@ jobs:
           </dict>
           </plist>
           EOF
+          version="${TAG#v}"
+          plutil -replace CFBundleShortVersionString -string "${version%%-*}" build/ProofClick.app/Contents/Info.plist
+          codesign --force --sign - build/ProofClick.app
+          codesign --verify --strict build/ProofClick.app
           mkdir -p build/dmg
           cp -R build/ProofClick.app build/dmg/
           ln -s /Applications build/dmg/Applications

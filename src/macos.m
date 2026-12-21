@@ -165,7 +165,7 @@ int main(int argc, const char *argv[]) {
     @autoreleasepool {
         NSApplication *app = [NSApplication sharedApplication];
         app.activationPolicy = NSApplicationActivationPolicyAccessory;
-        ProofClickApp *delegate = [[ProofClickApp alloc] init];
+        __attribute__((objc_precise_lifetime)) ProofClickApp *delegate = [[ProofClickApp alloc] init];
         app.delegate = delegate;
         [app run];
     }

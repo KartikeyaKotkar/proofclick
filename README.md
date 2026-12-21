@@ -2,7 +2,7 @@
 <h1 align="center">ProofClick</h1>
 <p align="center"><strong>Hear when your clipboard text changes.</strong></p>
 <p align="center">
-  <em>~3.4 MB RAM · 0% idle CPU · ~31 KB daemon · No keylogger · No history</em>
+  <em>No GUI toolkit in the Linux watcher · No keylogger · No history</em>
 </p>
 <p align="center">
   <a href="https://github.com/KartikeyaKotkar/proofclick/releases/latest">Download</a> ·
@@ -26,7 +26,7 @@ You press `Ctrl+C` in a terminal, a browser, or an IDE and wonder if it actually
 </p>
 
 > [!IMPORTANT]
-> **Privacy first:** ProofClick never listens to your keyboard, never logs clipboard text, and never writes history to disk. It hashes text in memory with a per-run random key and skips password-manager entries before reading any content. (On Linux Wayland, reading the clipboard at startup can consume an unmarked single-use paste.)
+> **Privacy first:** ProofClick never listens to your keyboard, never logs clipboard text, and never writes history to disk. It hashes text in memory with a per-run random key and checks for the markers listed below before requesting text. Unmarked secrets look like ordinary text. Reading an unmarked single-use paste can consume it, including at startup.
 
 ## Download
 
@@ -37,18 +37,22 @@ Get the latest release for your system from the [Releases page](https://github.c
 | **Windows 10/11** | `proofclick-windows-x86_64.exe` | Double-click (tray icon: Mute, Test Snap, Start with Windows, Quit) |
 | **macOS 11+** (Intel & Apple Silicon) | `proofclick-macos-universal.dmg` | Drag `ProofClick` to `Applications` (menu bar: Mute, Test Snap, Quit) |
 | **Debian / Ubuntu / Mint** | `proofclick_*_amd64.deb` | `sudo apt install ./proofclick_*_amd64.deb` |
-| **Fedora / RHEL** | `proofclick-*.x86_64.rpm` | `sudo dnf install ./proofclick-*.x86_64.rpm` |
-| **Universal Linux** (Arch, Zorin, etc.) | `proofclick-linux-x86_64.AppImage` | `chmod +x proofclick-linux-x86_64.AppImage && ./proofclick-linux-x86_64.AppImage` |
+| **Fedora** | `proofclick-*.x86_64.rpm` | `sudo dnf install ./proofclick-*.x86_64.rpm` |
+| **Linux AppImage** (x86-64) | `proofclick-linux-x86_64.AppImage` | `chmod +x proofclick-linux-x86_64.AppImage && ./proofclick-linux-x86_64.AppImage` |
 | **Arch / CachyOS** | [packaging/PKGBUILD](packaging/PKGBUILD) | `cd packaging && makepkg -si` |
-| **Portable Linux CLI** (`x86_64` / `arm64`) | `proofclick-linux-x86_64` / `arm64` | `chmod +x proofclick-linux-* && ./proofclick-linux-*` |
+| **Portable Linux CLI** (`x86_64` / `arm64`) | `proofclick-linux-x86_64` / `arm64` | `chmod +x proofclick-linux-x86_64 && ./proofclick-linux-x86_64` |
+
+On ARM64, substitute `proofclick-linux-arm64` in the CLI command. Linux downloads use glibc, Wayland client libraries, X11, XFixes and libcanberra with an audio backend. The AppImage and tarball also use the system GTK 3 and SVG loader for the panel. Run the AppImage with `--cli` to skip the panel. For musl systems or incompatible library versions, build from source.
+
+Windows uses the native system tray and macOS uses a Cocoa menu bar item. These downloads have no publisher certificate or Apple notarization, so the OS may warn or block launch.
 
 ### Linux UI (`proofclick-ui`)
 
-The `.deb`, `.rpm`, and `.AppImage` packages include **ProofClick UI** — a tiny GTK 3 control panel where you can toggle watching, preview three sounds, and enable **Start at Login**. Closing the window frees the UI and leaves the **~3.4 MB** headless daemon running quietly in the background.
+The `.deb`, `.rpm`, and `.AppImage` packages include **ProofClick UI** — a tiny GTK 3 control panel where you can toggle watching, preview three sounds, and enable **Start at Login**. Closing the window frees the UI and leaves the headless daemon running quietly in the background.
 
 ## Build from source (Linux)
 
-You need a Wayland compositor exposing [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1) or `zwlr-data-control-v1` (KDE Plasma, Sway, Hyprland), or an **X11** session (`XFixes`).
+You need a Wayland compositor exposing [ext-data-control-v1](https://wayland.app/protocols/ext-data-control-v1) or `zwlr-data-control-v1` (KDE Plasma, Sway, Hyprland), or an **X11** session (`XFixes`). Wayland sessions without either protocol, including some GNOME sessions, cannot be monitored. Switching distro alone does not guarantee clipboard access.
 
 | Distribution | Packages |
 | --- | --- |
@@ -76,7 +80,7 @@ If [assets/snap.wav](assets/snap.wav) sounds clear in a media player but quiet o
 <details>
 <summary>Systemd user service, uninstall, or portable Linux build</summary>
 
-Install under `~/.local` and enable autostart via systemd:
+Choose either **Start at Login** in the panel or the systemd service to avoid duplicate watchers. To use systemd under `~/.local`:
 
 ```sh
 make install
@@ -92,7 +96,7 @@ make uninstall
 systemctl --user daemon-reload
 ```
 
-To build the standalone x86-64 binary (with bundled `libsodium.a` and `--license` notices):
+To build the standalone x86-64 or ARM64 binary (with bundled `libsodium.a` and `--license` notices):
 
 ```sh
 make portable
@@ -103,7 +107,7 @@ make portable
 ## How it works
 
 - **Startup establishes a silent baseline.** Clearing the clipboard or copying non-text resets the baseline to empty.
-- **Zero-history hashing:** Text is streamed in 16 KiB chunks into a keyed BLAKE2b hash (Linux) or keyed HMAC-SHA256 (Windows/macOS) with a fresh random key per run, buffers are zeroed immediately, and digests are compared in constant time.
+- **Zero-history hashing:** ProofClick compares text with a keyed BLAKE2b hash (Linux) or keyed HMAC-SHA256 (Windows/macOS) with a fresh random key per run. It retains only the previous digest between comparisons.
 - **Password-manager aware:** Skips entries marked with KDE's `x-kde-passwordManagerHint` / `application/x-kde-syncselection` / `application/x-kde-onlyReplaceEmpty`, Windows' `ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory`, and macOS's `org.nspasteboard.{Concealed,Transient,AutoGenerated}Type`.
 - **Resilient on Linux Wayland:** Primary selections are ignored, new offers supersede unfinished reads, and transfers with embedded NUL bytes, >1 MiB payloads, or ≥500 ms stalls are discarded without clobbering the previous baseline.
 
@@ -114,6 +118,12 @@ make test
 ```
 
 Runs `proofclick` against a private Wayland peer ([tests/test.py](tests/test.py)) and verifies offer priority, password-hint skipping, duplicate suppression, cancellation, 500 ms timeout, and bit-exact captured PCM against [assets/snap.wav](assets/snap.wav).
+
+With Xvfb, xauth and the UI development packages installed, run the X11 and panel tests on an isolated display.
+
+```sh
+xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
+```
 
 ## License
 

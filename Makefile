@@ -10,13 +10,14 @@ WLR_XML = protocol/wlr-data-control-unstable-v1.xml
 SOURCES = src/main.c src/wayland.c src/x11.c src/text.c build/protocol.c build/wlr-protocol.c
 BIN = build/bin/proofclick
 UI_BIN = build/bin/proofclick-ui
-PORTABLE = build/proofclick-linux-x86_64
+ARCH := $(shell uname -m)
+PORTABLE = build/proofclick-linux-$(subst aarch64,arm64,$(ARCH))
 SODIUM_NOTICE ?= /usr/share/doc/libsodium-dev/copyright
 UNIT = share/systemd/user/proofclick.service
 LICENSES = share/licenses/proofclick
 DEST = $(DESTDIR)$(PREFIX)
 
-.PHONY: all ui clean install install-ui uninstall test portable
+.PHONY: all ui clean install install-portable install-ui uninstall test portable
 all: $(BIN)
 ui: $(UI_BIN)
 
@@ -61,7 +62,6 @@ $(UI_BIN): src/ui.c build/snap.inc build/thock.inc build/pop.inc build/logo.inc
 	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Wpedantic -D_GNU_SOURCE -Ibuild $(OPT_FLAGS) $(CFLAGS) src/ui.c $(OPT_LDFLAGS) $(LDFLAGS) $(shell pkg-config --cflags --libs gtk+-3.0 libcanberra) -o $@
 
 $(PORTABLE): build/notices.inc
-	@test "$$(uname -m)" = x86_64
 	$(CC) $(CPPFLAGS) $(FLAGS) $(OPT_FLAGS) $(CFLAGS) -DPORTABLE $(SOURCES) $(OPT_LDFLAGS) $(LDFLAGS) $(LIBS) -l:libsodium.a -s -o $@
 
 portable: $(PORTABLE)
@@ -70,9 +70,11 @@ portable: $(PORTABLE)
 test: all
 	python3 tests/test.py $(BIN)
 
-install: all
+install: $(BIN)
+install-portable: $(PORTABLE)
+install install-portable:
 	sed 's|@PREFIX@|$(PREFIX)|g' proofclick.service.in > build/proofclick.service
-	install -Dm755 $(BIN) "$(DEST)/bin/proofclick"
+	install -Dm755 $< "$(DEST)/bin/proofclick"
 	install -Dm644 build/proofclick.service "$(DEST)/$(UNIT)"
 	install -Dm644 LICENSE "$(DEST)/$(LICENSES)/LICENSE"
 	install -Dm644 $(XML) "$(DEST)/$(LICENSES)/ext-data-control-v1.xml"

@@ -5,7 +5,7 @@ APPDIR="$PWD/build/AppDir"
 OUT="$PWD/build/proofclick-linux-x86_64.AppImage"
 rm -rf "$APPDIR"
 
-make install install-ui DESTDIR="$APPDIR" PREFIX=/usr
+make install-portable install-ui DESTDIR="$APPDIR" PREFIX=/usr
 cp packaging/proofclick.desktop "$APPDIR/proofclick.desktop"
 cp assets/proofclick.svg "$APPDIR/proofclick.svg"
 

@@ -15,7 +15,7 @@ rm -rf "$TOPDIR"
 mkdir -p "$TOPDIR"/{BUILD,RPMS,SOURCES,SPECS,SRPMS,BUILDROOT}
 
 STAGE="$TOPDIR/STAGE"
-make install install-ui DESTDIR="$STAGE" PREFIX=/usr
+make install-portable install-ui DESTDIR="$STAGE" PREFIX=/usr
 
 cat > "$TOPDIR/SPECS/proofclick.spec" <<EOF
 Name:           proofclick
@@ -24,7 +24,7 @@ Release:        $RPM_RELEASE%{?dist}
 Summary:        Hear when your clipboard text changes
 License:        MIT
 URL:            https://github.com/KartikeyaKotkar/proofclick
-Requires:       wayland-libs-client, libsodium, libcanberra, libX11, libXfixes, gtk3
+Requires:       librsvg2, libcanberra-pulse
 
 %description
 ProofClick plays a 45 ms mechanical snap when readable clipboard text
