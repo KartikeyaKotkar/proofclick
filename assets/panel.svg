@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="360" height="472" viewBox="0 0 360 472" fill="#18212b" font-family="DejaVu Sans,sans-serif" font-size="14">
+  <!-- The top 322 pixels are the window. The remaining rows hold control states. -->
+  <rect width="360" height="472" fill="#fff9ec"/>
+  <image x="16" y="10" width="66" height="66" xlink:href="proofclick.svg"/>
+  <text x="92" y="39" font-size="23" font-weight="bold">ProofClick</text>
+  <text x="92" y="59" font-size="12" fill="#48545c">Clipboard sounds</text>
+  <path d="M326 22l12 12m0-12-12 12" stroke="#48545c" stroke-width="2" stroke-linecap="round"/>
+  <rect x="16.5" y="84.5" width="327" height="194" rx="16" fill="#ffffff" stroke="#dedace"/>
+  <path d="M32 142.5h296M32 220.5h296" stroke="#e9e5de"/>
+  <g font-weight="bold">
+    <text x="32" y="110">Clipboard watcher</text>
+    <text x="32" y="166">Click sound</text>
+    <text x="32" y="255">Start at login</text>
+  </g>
+  <text x="180" y="304" font-size="12" text-anchor="middle" fill="#48545c">Closing this window keeps your settings.</text>
+  <g font-size="12">
+    <rect x="24" y="115" width="224" height="20" fill="white"/>
+    <text x="32" y="129" fill="#48545c">Paused</text>
+    <rect x="24" y="322" width="224" height="40" fill="white"/>
+    <text x="32" y="336" fill="#00644f">Watching for text changes</text>
+    <text x="32" y="356" fill="#ae2721">Check clipboard access</text>
+  </g>
+  <defs><g id="off">
+    <rect width="50" height="28" rx="14" fill="#68747c"/>
+    <circle cx="14" cy="14" r="10" fill="white"/>
+  </g></defs>
+  <use xlink:href="#off" x="278" y="100"/>
+  <use xlink:href="#off" x="278" y="236"/>
+  <rect x="278" y="324" width="50" height="28" fill="white"/>
+  <g transform="translate(278 324)">
+    <rect width="50" height="28" rx="14" fill="#00745d"/>
+    <circle cx="36" cy="14" r="10" fill="white"/>
+  </g>
+  <g font-size="13" font-weight="bold" text-anchor="middle">
+    <defs><g id="sound">
+      <rect width="68" height="34" rx="9" fill="#eef0ef"/>
+      <rect x="74" width="68" height="34" rx="9" fill="#eef0ef"/>
+      <rect x="148" width="68" height="34" rx="9" fill="#eef0ef"/>
+      <text x="34" y="22">Snap</text>
+      <text x="108" y="22">Thock</text>
+      <text x="182" y="22">Pop</text>
+    </g>
+    </defs>
+    <use xlink:href="#sound" x="32" y="177"/>
+    <g transform="translate(254 177)">
+      <rect width="74" height="34" rx="9" fill="#ffca59"/>
+      <path d="M13 11v12l9-6Z"/>
+      <text x="46" y="22">Play</text>
+    </g>
+    <rect x="32" y="367" width="296" height="34" fill="white"/>
+    <g fill="white" transform="translate(32 367)">
+      <rect width="68" height="34" rx="9" fill="#00745d"/>
+      <rect x="74" width="68" height="34" rx="9" fill="#00745d"/>
+      <rect x="148" width="68" height="34" rx="9" fill="#00745d"/>
+      <text x="34" y="22">Snap</text>
+      <text x="108" y="22">Thock</text>
+      <text x="182" y="22">Pop</text>
+    </g>
+    <g transform="translate(254 367)">
+      <rect width="74" height="34" rx="9" fill="#18212b"/>
+      <text x="37" y="22" fill="#ffca59">Playing</text>
+    </g>
+  </g>
+  <text x="180" y="426" text-anchor="middle" font-size="12" fill="#ae2721">Could not save this setting</text>
+  <text x="180" y="454" text-anchor="middle" font-size="12" fill="#ae2721">Sound preview unavailable</text>
+</svg>

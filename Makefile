@@ -19,7 +19,7 @@ DEST = $(DESTDIR)$(PREFIX)
 
 .PHONY: all ui clean install install-portable install-ui uninstall test portable
 all: $(BIN)
-ui: $(UI_BIN)
+ui: all $(UI_BIN) $(UI_BIN)-gtk
 
 build/client.h build/protocol.c: $(XML)
 	@mkdir -p build
@@ -57,9 +57,25 @@ $(BIN):
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(FLAGS) $(OPT_FLAGS) $(CFLAGS) $(SOURCES) $(OPT_LDFLAGS) $(LDFLAGS) $(LIBS) $(shell pkg-config --libs libsodium) -o $@
 
-$(UI_BIN): src/ui.c build/snap.inc build/thock.inc build/pop.inc build/logo.inc
+build/xdg-shell.h build/xdg-shell.c: protocol/xdg-shell.xml
+	@mkdir -p build
+	wayland-scanner $(if $(filter %.c,$@),private-code,client-header) $< $@
+
+build/panel.inc build/panel2.inc: assets/panel.svg assets/proofclick.svg
+	@mkdir -p build
+	rsvg-convert -z $(if $(findstring 2.inc,$@),2,1) $< -o $@.png
+	od -An -v -tu1 $@.png | sed -E 's/([0-9]+)/\1,/g' > $@
+
+UI_COMMON = src/ui.c src/ui.h
+PANEL = src/panel.c src/panel-x11.c src/panel-wayland.c build/xdg-shell.c
+PANEL_LIBS = gio-2.0 x11 wayland-client wayland-cursor xkbcommon libpng
+$(UI_BIN): $(UI_COMMON) $(PANEL) src/panel.h build/xdg-shell.h build/panel.inc build/panel2.inc
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Wpedantic -D_GNU_SOURCE -Ibuild $(OPT_FLAGS) $(CFLAGS) src/ui.c $(OPT_LDFLAGS) $(LDFLAGS) $(shell pkg-config --cflags --libs gtk+-3.0 libcanberra) -o $@
+	$(CC) $(CPPFLAGS) $(FLAGS) -Wno-unused-parameter $(OPT_FLAGS) $(CFLAGS) src/ui.c $(PANEL) $(OPT_LDFLAGS) $(LDFLAGS) $(shell pkg-config --cflags --libs $(PANEL_LIBS)) -o $@
+
+$(UI_BIN)-gtk: $(UI_COMMON) src/gtk.c build/logo.inc
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Wpedantic -D_GNU_SOURCE -Ibuild $(OPT_FLAGS) $(CFLAGS) src/ui.c src/gtk.c $(OPT_LDFLAGS) $(LDFLAGS) $(shell pkg-config --cflags --libs gtk+-3.0) -o $@
 
 $(PORTABLE): build/notices.inc
 	$(CC) $(CPPFLAGS) $(FLAGS) $(OPT_FLAGS) $(CFLAGS) -DPORTABLE $(SOURCES) $(OPT_LDFLAGS) $(LDFLAGS) $(LIBS) -l:libsodium.a -s -o $@
@@ -81,27 +97,32 @@ install install-portable:
 	install -Dm644 $(WLR_XML) "$(DEST)/$(LICENSES)/wlr-data-control-unstable-v1.xml"
 
 install-ui: ui
+	install -Dm644 protocol/xdg-shell.xml "$(DEST)/$(LICENSES)/xdg-shell.xml"
+	install -Dm755 $(UI_BIN)-gtk "$(DEST)/bin/proofclick-ui-gtk"
 	install -Dm755 $(UI_BIN) "$(DEST)/bin/proofclick-ui"
 	install -Dm644 packaging/proofclick.desktop "$(DEST)/share/applications/proofclick.desktop"
 	install -Dm644 assets/proofclick.svg "$(DEST)/share/icons/hicolor/scalable/apps/proofclick.svg"
 
 uninstall:
-	rm -f "$(DEST)/bin/proofclick" "$(DEST)/bin/proofclick-ui" "$(DEST)/$(UNIT)" \
+	rm -f "$(DEST)/bin/proofclick" "$(DEST)/bin/proofclick-ui" "$(DEST)/bin/proofclick-ui-gtk" "$(DEST)/$(UNIT)" \
 	  "$(DEST)/share/applications/proofclick.desktop" \
 	  "$(DEST)/share/icons/hicolor/scalable/apps/proofclick.svg" \
-	  "$(DEST)/$(LICENSES)/LICENSE" "$(DEST)/$(LICENSES)/ext-data-control-v1.xml" \
+	  "$(DEST)/$(LICENSES)/xdg-shell.xml" "$(DEST)/$(LICENSES)/LICENSE" "$(DEST)/$(LICENSES)/ext-data-control-v1.xml" \
 	  "$(DEST)/$(LICENSES)/wlr-data-control-unstable-v1.xml"
 
 clean:
 	rm -rf build
 
 .PHONY: test-desktop
-test-desktop: all ui build/test-owner build/bin/test-ui
+test-desktop: all ui build/test-owner build/bin/test-ui build/bin/test-panel
 	python3 tests/desktop.py
 
 build/test-owner: tests/x11.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -Wall -Wextra $< -lX11 -o $@
 
-build/bin/test-ui: tests/ui.c $(UI_BIN)
-	$(CC) $(CFLAGS) -Wall -Wextra -D_GNU_SOURCE -Ibuild $< $(shell pkg-config --cflags --libs gtk+-3.0 libcanberra) -o $@
+build/bin/test-ui: tests/ui.c $(UI_BIN)-gtk
+	$(CC) $(CFLAGS) -Wall -Wextra -D_GNU_SOURCE -Ibuild $< $(shell pkg-config --cflags --libs gtk+-3.0) -o $@
+
+build/bin/test-panel: tests/panel.c $(UI_BIN)
+	$(CC) $(CFLAGS) -Wall -Wextra -Wno-unused-parameter -D_GNU_SOURCE -Ibuild $< $(PANEL) $(shell pkg-config --cflags --libs $(PANEL_LIBS)) -o $@

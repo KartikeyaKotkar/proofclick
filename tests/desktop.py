@@ -26,9 +26,10 @@ with tempfile.TemporaryDirectory() as home:
                     watcher.terminate()
         finally:
             owner.stdin.close()
-    preview = sp.check_output(["build/bin/test-ui"], env=env, timeout=10)
-    with wave.open("assets/pop.wav", "rb") as wav:
-        assert preview == wav.readframes(wav.getnframes())
+    for binary in ("build/bin/test-panel", "build/bin/test-ui"):
+        preview = sp.check_output([binary], env=env, timeout=10)
+        with wave.open("assets/pop.wav", "rb") as wav:
+            assert preview == wav.readframes(wav.getnframes())
     sp.run(["dbus-run-session", "--", "python3", "tests/launcher.py"], env=env,
            check=True, timeout=30)
 print("PASS: X11 privacy, INCR, duplicates, audio, launcher actions and UI controls")

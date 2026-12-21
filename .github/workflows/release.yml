@@ -36,14 +36,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libwayland-dev libwayland-bin \
-            libsodium-dev libcanberra-dev libx11-dev libxfixes-dev libgtk-3-dev librsvg2-common xvfb xauth dbus-daemon python3 \
+            libsodium-dev libcanberra-dev libx11-dev libxfixes-dev libgtk-3-dev libpng-dev libxkbcommon-dev librsvg2-bin fonts-dejavu-core librsvg2-common xvfb xauth dbus-daemon python3 \
             dpkg-dev rpm file curl ca-certificates libfuse2t64
 
       - name: Build and test
         run: |
           make test
           xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
-          strip build/bin/proofclick-ui
+          strip build/bin/proofclick-ui build/bin/proofclick-ui-gtk
           make portable
           python3 tests/test.py build/proofclick-linux-x86_64
 
@@ -92,7 +92,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libwayland-dev libwayland-bin \
-            libsodium-dev libcanberra-dev libx11-dev libxfixes-dev libgtk-3-dev librsvg2-common xvfb xauth dbus-daemon python3
+            libsodium-dev libcanberra-dev libx11-dev libxfixes-dev libgtk-3-dev libpng-dev libxkbcommon-dev librsvg2-bin fonts-dejavu-core librsvg2-common xvfb xauth dbus-daemon python3
 
       - name: Build and test arm64 binary
         run: |

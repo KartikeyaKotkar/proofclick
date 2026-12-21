@@ -42,13 +42,15 @@ Get the latest release for your system from the [Releases page](https://github.c
 | **Arch / CachyOS** | [packaging/PKGBUILD](packaging/PKGBUILD) | `cd packaging && makepkg -si` |
 | **Portable Linux CLI** (`x86_64` / `arm64`) | `proofclick-linux-x86_64` / `arm64` | `chmod +x proofclick-linux-x86_64 && ./proofclick-linux-x86_64` |
 
-On ARM64, substitute `proofclick-linux-arm64` in the CLI command. Linux downloads use glibc, Wayland client libraries, X11, XFixes and libcanberra with an audio backend. The AppImage and tarball also use the system GTK 3 and SVG loader for the panel. Run the AppImage with `--cli` to skip the panel. For musl systems or incompatible library versions, build from source.
+On ARM64, substitute `proofclick-linux-arm64` in the CLI command. Linux downloads use glibc, Wayland client libraries, X11, XFixes and libcanberra with an audio backend. The AppImage and tarball use GLib/GIO, libpng, libxkbcommon and the Wayland cursor library for settings. The optional accessible panel uses GTK 3 and an SVG loader. Run the AppImage with `--cli` to skip the panel. For musl systems or incompatible library versions, build from source.
 
 Windows uses the native system tray and macOS uses a Cocoa menu bar item. These downloads have no publisher certificate or Apple notarization, so the OS may warn or block launch.
 
 ### Linux UI (`proofclick-ui`)
 
-The `.deb`, `.rpm`, and `.AppImage` packages include **ProofClick UI** — a tiny GTK 3 control panel where you can toggle watching, preview three sounds, and enable **Start at Login**. Closing the window frees the UI and leaves the headless daemon running quietly in the background.
+Open ProofClick to start the watcher. The Linux panel uses native Wayland or X11 windows. Choose **Snap**, **Thock** or **Pop**, press **Play** to preview it, or enable **Start at login**. Closing the window leaves an enabled watcher running. Use Tab or the arrow keys to move between controls, Space or Enter to activate, and Escape to close.
+
+The compact panel uses a fixed palette and pre-rendered controls at 1× or 2× scale. For screen readers, desktop themes or custom text sizes, close the compact panel and run `proofclick-ui-gtk` (AppImage users can pass `--gtk`). When the desktop accessibility bus reports an active screen reader, ProofClick selects GTK automatically.
 
 For the lowest memory use, close the panel after choosing a sound. On KDE and other launchers with desktop actions, right-click the installed ProofClick entry and choose **Start Watching** or **Stop Watching**. These actions control the panel-managed watcher without opening a window. They leave separate command-line and systemd instances alone.
 
@@ -63,8 +65,8 @@ You need a Wayland compositor exposing [ext-data-control-v1](https://wayland.app
 
 | Distribution | Packages |
 | --- | --- |
-| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra libx11 libxfixes` *(+ `gtk3` for UI)* |
-| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev` *(+ `libgtk-3-dev` for UI)* |
+| Arch / CachyOS | `gcc make pkgconf wayland libsodium libcanberra libx11 libxfixes` *(+ `gtk3 librsvg ttf-dejavu libpng libxkbcommon` for UI)* |
+| Debian / Ubuntu | `build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev` *(+ `libgtk-3-dev librsvg2-bin libpng-dev libxkbcommon-dev fonts-dejavu-core` for UI)* |
 
 ```sh
 git clone https://github.com/KartikeyaKotkar/proofclick.git
@@ -75,12 +77,14 @@ make
 
 Send `SIGUSR1` (`kill -USR1 $(pidof proofclick)`) to toggle mute at any time.
 
-To build and launch the optional GTK 3 UI:
+To build and launch the optional settings panel:
 
 ```sh
 make ui
 ./build/bin/proofclick-ui
 ```
+
+To preview a sound without reading the clipboard, run `proofclick --preview --sound pop`.
 
 If [assets/snap.wav](assets/snap.wav) sounds clear in a media player but quiet on copy, check the **Notification Sounds** volume in your desktop audio mixer.
 
@@ -134,4 +138,4 @@ xvfb-run -a sh -c 'PROOFCLICK_TEST_DISPLAY="$DISPLAY" make test-desktop'
 
 ## License
 
-[MIT](LICENSE) for ProofClick and its original assets. The [protocol XML](protocol/ext-data-control-v1.xml) comes from [wayland-protocols 1.43](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.43/staging/ext-data-control/ext-data-control-v1.xml) and retains its own license.
+[MIT](LICENSE) for ProofClick and its original assets. The [protocol XML](protocol/ext-data-control-v1.xml) comes from [wayland-protocols 1.43](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.43/staging/ext-data-control/ext-data-control-v1.xml) and retains its own license. The [xdg-shell protocol](protocol/xdg-shell.xml) comes from wayland-protocols 1.18 via Qt Wayland and includes its MIT license.

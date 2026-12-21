@@ -13,6 +13,10 @@ cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env sh
 HERE="$(dirname "$(readlink -f "$0")")"
 export PATH="$HERE/usr/bin:$PATH"
+if [ "${1:-}" = "--gtk" ]; then
+  shift
+  exec "$HERE/usr/bin/proofclick-ui-gtk" "$@"
+fi
 if [ "${1:-}" = "--cli" ]; then
   shift
   exec "$HERE/usr/bin/proofclick" "$@"

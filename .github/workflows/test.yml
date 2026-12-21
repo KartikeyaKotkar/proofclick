@@ -19,7 +19,7 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev libgtk-3-dev librsvg2-common xvfb xauth dbus-daemon python3
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwayland-dev libwayland-bin libsodium-dev libcanberra-dev libx11-dev libxfixes-dev libgtk-3-dev libpng-dev libxkbcommon-dev librsvg2-bin fonts-dejavu-core librsvg2-common xvfb xauth dbus-daemon python3
       - name: Test clipboard events and captured audio
         run: |
           make test

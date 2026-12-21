@@ -43,6 +43,12 @@ check_controls()
 with sp.Popen([ui], stdout=sp.DEVNULL) as panel:
     try:
         check_controls()
+        action("start")
+        check_started()
+        time.sleep(0.2)
+        stats = Path(f"/proc/{panel.pid}/smaps_rollup").read_text().splitlines()
+        print("Open panel after launcher actions", [s for s in stats if s.startswith(("Rss:", "Pss:"))])
+        action("stop")
         assert panel.poll() is None
     finally:
         panel.terminate()

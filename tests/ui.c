@@ -2,6 +2,7 @@
 #define main proofclick_ui_main
 #include "../src/ui.c"
 #undef main
+#include "../src/gtk.c"
 #include <assert.h>
 
 int main(void)
@@ -9,24 +10,25 @@ int main(void)
     gtk_init(NULL, NULL);
     GtkApplication *app = gtk_application_new(NULL, G_APPLICATION_NON_UNIQUE);
     assert(g_application_register(G_APPLICATION(app), NULL, NULL));
-    AppState st = {.sound_fds = {-1, -1, -1}};
-    on_activate(app, &st);
+    AppState st = {.app = G_APPLICATION(app)};
+    panel_present(&st);
     assert(st.daemon_pid > 0);
-    on_activate(app, &st);
+    panel_present(&st);
     assert(read_running_pid() == st.daemon_pid);
-    gtk_switch_set_active(GTK_SWITCH(st.autostart_switch), TRUE);
+    gtk_switch_set_active(GTK_SWITCH(autostart_switch), TRUE);
     assert(is_autostart_enabled());
-    gtk_combo_box_set_active(GTK_COMBO_BOX(st.sound_dropdown), 2);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(sound_dropdown), 2);
     assert(load_saved_sound() == 2);
     assert(st.daemon_pid > 0);
     on_test_snap(NULL, &st);
-    assert(st.audio);
-    gtk_switch_set_active(GTK_SWITCH(st.toggle_switch), FALSE);
+    assert(st.preview_pid);
+    gtk_switch_set_active(GTK_SWITCH(toggle_switch), FALSE);
     assert(!read_running_pid());
-    gtk_switch_set_active(GTK_SWITCH(st.autostart_switch), FALSE);
+    gtk_switch_set_active(GTK_SWITCH(autostart_switch), FALSE);
     assert(!is_autostart_enabled());
-    g_usleep(150000);
-    ca_context_destroy(st.audio);
-    gtk_widget_destroy(st.window);
+    while (st.preview_pid)
+        g_main_context_iteration(NULL, TRUE);
+    assert(st.error == OK);
+    gtk_widget_destroy(window);
     g_object_unref(app);
 }

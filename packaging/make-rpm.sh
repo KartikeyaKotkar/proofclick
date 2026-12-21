@@ -36,10 +36,12 @@ cp -a "$STAGE"/* %{buildroot}/
 %files
 /usr/bin/proofclick
 /usr/bin/proofclick-ui
+/usr/bin/proofclick-ui-gtk
 /usr/share/systemd/user/proofclick.service
 /usr/share/applications/proofclick.desktop
 /usr/share/icons/hicolor/scalable/apps/proofclick.svg
 /usr/share/licenses/proofclick/LICENSE
+/usr/share/licenses/proofclick/xdg-shell.xml
 /usr/share/licenses/proofclick/ext-data-control-v1.xml
 /usr/share/licenses/proofclick/wlr-data-control-unstable-v1.xml
 EOF

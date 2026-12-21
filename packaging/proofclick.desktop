@@ -9,7 +9,7 @@ Terminal=false
 Categories=Utility;
 Keywords=clipboard;sound;click;wayland;x11;kde;
 StartupWMClass=io.github.kartikeyakotkar.proofclick
-Actions=StartWatcher;StopWatcher;
+Actions=StartWatcher;StopWatcher;Accessible;
 
 [Desktop Action StartWatcher]
 Name=Start Watching
@@ -20,3 +20,8 @@ Icon=media-playback-start
 Name=Stop Watching
 Exec=proofclick-ui --stop-watcher
 Icon=media-playback-stop
+
+[Desktop Action Accessible]
+Name=Open GTK Settings
+Exec=proofclick-ui-gtk
+Icon=preferences-desktop-accessibility
