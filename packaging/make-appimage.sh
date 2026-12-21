@@ -7,7 +7,8 @@ rm -rf "$APPDIR"
 
 make install-portable install-ui DESTDIR="$APPDIR" PREFIX=/usr
 cp packaging/proofclick.desktop "$APPDIR/proofclick.desktop"
-cp assets/proofclick.svg "$APPDIR/proofclick.svg"
+rsvg-convert -w 256 -h 256 assets/proofclick.svg -o "$APPDIR/proofclick.png"
+ln -s proofclick.png "$APPDIR/.DirIcon"
 
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env sh
